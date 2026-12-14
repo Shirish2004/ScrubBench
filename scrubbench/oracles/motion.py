@@ -34,7 +34,7 @@ class Motion:
                     cost = np.linalg.norm(q - ref) + 0.05 * ci
                     if best is None or cost < best[1]:
                         best = (q, cost, ci)
-            if best is not None and not wide:
+            if best is not None and (not wide or ci >= best[2] + 2):
                 break
         if best is None:
             if strict:
@@ -57,11 +57,15 @@ class Motion:
     def command(self):
         return self.q.copy(), self.opening
 
-    def move_l(self, target, speed=None, track=False, settle=2):
+    def move_l(self, target, speed=None, track=False, settle=2, strict=True):
         T_goal = target() if callable(target) else target
         if isinstance(T_goal, (list, tuple)):
             T_goal = self.pick(T_goal)
         T0 = self.tcp()
+        q0 = self.q.copy()
+        q_goal = self.solve(T_goal, wide=True, strict=strict)
+        if q_goal is None:
+            return
         dist = np.linalg.norm(T_goal[:3, 3] - T0[:3, 3])
         ang = np.linalg.norm(rot_log(T0[:3, :3].T @ T_goal[:3, :3]))
         n = max(2, int(np.ceil(max(dist / (speed or self.lin_speed), ang / self.ang_speed) / self.dt)))
@@ -72,20 +76,25 @@ class Motion:
             s = s * s * (3 - 2 * s)
             p = T0[:3, 3] + s * (T_goal[:3, 3] - T0[:3, 3])
             R = T0[:3, :3] @ axis_angle_vec(rot_log(T0[:3, :3].T @ T_goal[:3, :3]) * s)
-            q = self.solve(make_T(R, p), strict=False)
-            if q is None:
-                q = self.solve(make_T(R, p), q0=self.q, strict=True)
+            T_base = self.base_inv @ make_T(R, p)
+            q, ok = self.kin.ik(T_base, self.q)
+            if not ok or np.max(np.abs(q - self.q)) > 0.35:
+                q = q0 + s * (q_goal - q0)
             self.q = q
             yield self.command()
+        if track and callable(target):
+            q = self.solve(target(), strict=False)
+            if q is not None:
+                self.q = q
         for _ in range(settle):
             yield self.command()
 
-    def move_j(self, target, duration=None, settle=3):
+    def move_j(self, target, duration=None, settle=3, speed=None):
         T_goal = target() if callable(target) else target
         q_goal = self.solve(T_goal, wide=True)
         q0 = self.q.copy()
         span = np.max(np.abs(q_goal - q0))
-        n = max(2, int(np.ceil((duration or span / self.joint_speed) / self.dt)))
+        n = max(2, int(np.ceil((duration or span / (speed or self.joint_speed)) / self.dt)))
         for i in range(1, n + 1):
             s = i / n
             s = s * s * (3 - 2 * s)
