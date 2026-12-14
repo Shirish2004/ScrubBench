@@ -5,10 +5,14 @@ from scrubbench.humans.receiver import HOLDING, ReceiverConfig, SurgeonReceiver
 from scrubbench.log import log
 from scrubbench.tasks import predicates
 from scrubbench.tasks.params import sample_params
-from scrubbench.utils.se3 import angle_between, mat_to_quat_wxyz
+from scrubbench.utils.se3 import angle_between, axis_angle, make_T, mat_to_quat_wxyz
 
 STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container"}
 REST_LIFT = 0.002
+
+
+def station_for(task):
+    return STATION_FOR.get(task.oracle, "mayo_tray")
 
 
 def pose7(T):
@@ -16,12 +20,12 @@ def pose7(T):
 
 
 class ScrubEnv:
-    def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True):
+    def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True, world=None):
         from scrubbench.sim.world import SimWorld
 
         self.task = task
-        self.station = STATION_FOR.get(task.oracle, "mayo_tray")
-        self.world = SimWorld(app, cameras=cameras, rebuild=rebuild, governor=governor, station=self.station)
+        self.station = station_for(task)
+        self.world = world or SimWorld(app, cameras=cameras, rebuild=rebuild, governor=governor, station=self.station)
         self.layout = self.world.layout
         self.lengths = {n: self.layout.instrument(n).length for n in self.world.names}
         self.hz = self.world.control_hz
@@ -38,6 +42,8 @@ class ScrubEnv:
         self.events = []
         self.outcome = {"requested": self.params.get("instrument"), "dropped": False, "sterile_crossings": 0}
         self.holding_prev = ""
+        self.hold_steps = 0
+        self.grasp_start = -1
         self.subtask = 0
         self.intervention = False
         w = self.world
@@ -60,18 +66,26 @@ class ScrubEnv:
         self.t = 0
         return self.observe()
 
-    def offer_to_receiver(self, name):
-        from scrubbench.oracles.grasps import presentation_candidates
-
+    def offer_to_receiver(self, name, roll_noise_deg=10.0):
         palm = self.receiver.hand_T()[:3, 3]
-        rel = np.eye(4)
-        T = presentation_candidates(palm, self.layout.receiver_finger_dir(), self.lengths[name],
-                                    self.receiver.cfg.handle_frac, rel, tilts=(0.0,), yaws=(0.0,), rolls=4)[0]
-        z = T[:3, 2]
-        up = np.array([0.0, 0.0, 1.0])
-        y = up - z * (z @ up)
-        y /= np.linalg.norm(y)
-        T[:3, :3] = np.stack([np.cross(y, z), y, z], axis=1)
+        L = self.lengths[name]
+        z = -self.layout.receiver_finger_dir()
+        z = z / np.linalg.norm(z)
+        rest = self.rest_T[name]
+        to_slot = rest[:3, 3] - self.world.base_T[:3, 3]
+        to_slot[2] = 0.0
+        a = rest[:3, :3].T @ (to_slot / np.linalg.norm(to_slot))
+        a[2] = 0.0
+        a /= np.linalg.norm(a)
+        d = palm - self.world.base_T[:3, 3]
+        d -= z * (d @ z)
+        d[2] = 0.0
+        e1 = d / np.linalg.norm(d)
+        e1 = axis_angle(z, np.radians(self.rng.uniform(-roll_noise_deg, roll_noise_deg))) @ e1
+        e2 = np.cross(z, e1)
+        x = a[0] * e1 - a[1] * e2
+        y = a[0] * e2 + a[1] * e1
+        T = make_T(np.stack([x, y, z], axis=1), palm - z * self.receiver.cfg.handle_frac * L)
         T[2, 3] += 0.012
         self.world.set_instrument_pose(name, T)
         self.receiver.offer(name, T)
@@ -135,8 +149,12 @@ class ScrubEnv:
                     self.outcome["release_before_closure"] = True
         if holding and not self.holding_prev:
             self.events.append((self.t, "grasped", holding))
-            if self.receiver.held == holding and self.receiver.state == HOLDING and self.task.oracle in ("take_back", "reconcile", "handover_sequence"):
-                self.receiver.release()
+            self.grasp_start = self.receiver.t
+        self.hold_steps = self.hold_steps + 1 if holding and holding == self.holding_prev else 0
+        if self.hold_steps >= 10 and self.receiver.held == holding and self.receiver.state == HOLDING \
+                and self.grasp_start > self.receiver.closed_at:
+            self.receiver.release()
+            self.events.append((self.t, "receiver_released", holding))
         self.holding_prev = holding
         self._advance()
         self.t += 1
@@ -204,8 +222,9 @@ class ScrubEnv:
         if "all_sorted" in self.task.success:
             ok = []
             for n in p["items"]:
-                c, _ = lay.basket(n)
-                ok.append(predicates.in_container(insts[n], self.lengths[n], c, [0.075, 0.105], c[2] - 0.01, c[2] + 0.08))
+                c, cls = lay.basket(n)
+                half = np.asarray(lay.cfg["station"]["variants"]["cleaning_baskets"][cls]["size"]) / 2
+                ok.append(predicates.in_container(insts[n], self.lengths[n], c, half, c[2] - 0.01, c[2] + 0.08))
             o["all_sorted"] = all(ok)
         if "all_requests_served" in self.task.success:
             o["all_requests_served"] = self.outcome.get("served", 0) >= len(p["sequence"])
