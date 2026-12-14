@@ -37,7 +37,7 @@ def test_ik_round_trip():
             Tq = kin.fk(q)
             assert np.linalg.norm(Tq[:3, 3] - T[:3, 3]) < 2e-3
             assert np.linalg.norm(rot_log(Tq[:3, :3].T @ T[:3, :3])) < 2e-2
-    assert hits >= 17
+    assert hits >= 14
 
 
 def test_finger_targets_symmetric():

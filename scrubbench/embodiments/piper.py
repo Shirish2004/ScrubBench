@@ -18,7 +18,7 @@ FINGER_STROKE = 0.035
 
 @dataclass
 class PiperKinematics:
-    tcp_offset: float = 0.145
+    tcp_offset: float = 0.12
     joints: list = field(default_factory=lambda: JOINTS)
 
     def __post_init__(self):
@@ -92,7 +92,7 @@ class PiperKinematics:
         return q, ok
 
 
-HOME = np.array([0.0, 0.6, -0.9, 0.0, 0.6, 0.0])
+HOME = np.array([0.0, 0.275, -0.647, 0.0, 0.751, 0.0])
 ASSET = paths.ASSETS / "robots" / "piper" / "piper_scrubbench.usda"
 ARM_DOFS = [f"joint{i}" for i in range(1, 7)]
 FINGER_DOFS = ["joint7", "joint8"]
