@@ -55,7 +55,7 @@ tasks:
     scene: theatre_piper
     status: ready
     oracle: handover
-    summary: Hand over the named instrument when a visually similar one sits next to it; rack order is shuffled.
+    summary: Hand over the named instrument when a visually similar one sits in the next slot; the instruction names the distractor.
     embodiments: [piper]
     instruments: [scissors, needle_driver, adson_forceps, angled_tweezers]
     instruction_templates:
@@ -63,7 +63,6 @@ tasks:
       - "I need the {instrument}, not the {distractor}"
       - "give me the {instrument}"
     randomisation:
-      rack_order: shuffled
       distractor_pairs: [[scissors, needle_driver], [adson_forceps, angled_tweezers]]
       receiver_offset_m: [[-0.04, 0.04], [-0.04, 0.04], [-0.03, 0.05]]
     success:

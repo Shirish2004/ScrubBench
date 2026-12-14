@@ -30,7 +30,7 @@ tasks:
     oracle: sharps
     summary: Drop the scalpel tip-down through the sharps container opening.
     embodiments: [piper]
-    instruments: [scalpel_handle, veress_needle]
+    instruments: [scalpel_handle]
     instruction_templates:
       - "dispose of the {instrument} in the sharps bin"
       - "{instrument} into the sharps container"
@@ -116,7 +116,7 @@ tasks:
     scene: theatre_piper
     status: ready
     oracle: sort
-    summary: Sort used instruments from the Mayo tray into the cleaning basket for their class.
+    summary: Move used instruments from the rack into the cleaning basket for their class (sharp or blunt).
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:

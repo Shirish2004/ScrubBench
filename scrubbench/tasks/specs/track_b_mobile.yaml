@@ -75,12 +75,12 @@ tasks:
     scene: theatre_piper
     status: ready
     oracle: reconcile
-    summary: Instruments left on the Mayo tray go back to their rack slots until the rack count is complete.
+    summary: The surgeon hands back one or two used instruments in turn; each goes back to its rack slot until the count is complete.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
       - "reconcile the count, everything back in the rack"
-      - "put the loose instruments back where they belong"
+      - "take the used instruments back to the rack"
     randomisation:
       n_misplaced: [1, 2]
     success:
