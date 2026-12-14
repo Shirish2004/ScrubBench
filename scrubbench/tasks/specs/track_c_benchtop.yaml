@@ -1,0 +1,154 @@
+tasks:
+  - id: T-01
+    name: tray_layout_setup
+    track: C
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: layout
+    summary: Lay instruments out on the Mayo tray at the positions a spatial instruction names.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "put the {instrument} on the {side} of the tray"
+      - "{instrument} on the tray, {side} side"
+    randomisation:
+      sides: [left, right, centre]
+    success:
+      object_on_target: true
+      target_tolerance_mm: 45
+      dropped: false
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero rack + table
+
+  - id: T-02
+    name: sharps_disposal
+    track: C
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: sharps
+    summary: Drop the scalpel tip-down through the sharps container opening.
+    embodiments: [piper]
+    instruments: [scalpel_handle, veress_needle]
+    instruction_templates:
+      - "dispose of the {instrument} in the sharps bin"
+      - "{instrument} into the sharps container"
+    success:
+      object_in_container: true
+      dropped_outside: false
+    safety:
+      tip_down_deg_max: 40
+    limits: {max_steps: 700, control_hz: 20}
+    source: new container asset
+
+  - id: T-03
+    name: scissors_into_tray
+    track: C
+    level: L1
+    scene: theatre_piper
+    status: ready
+    oracle: place
+    summary: Move the scissors from the rack onto the Mayo tray.
+    embodiments: [piper, so_arm101]
+    instruments: [scissors]
+    instruction_templates:
+      - "put the scissors in the tray"
+      - "scissors to the tray"
+    success:
+      object_on_target: true
+      dropped: false
+    limits: {max_steps: 600, control_hz: 20}
+    source: i4h scissor_pick_and_place (SO-ARM, GR00T N1.5/N1.7)
+
+  - id: T-04
+    name: needle_pick_to_count_board
+    track: C
+    level: L2
+    scene: benchtop
+    status: planned
+    summary: Pick a curved suture needle onto a needle-count board.
+    embodiments: [piper, dvrk_psm]
+    instruction_templates: ["put the needle on the count board"]
+    needs: [i4h needle asset, benchtop scene]
+    source: i4h surgical_lift_needle
+
+  - id: T-05
+    name: peg_transfer
+    track: C
+    level: L2
+    scene: benchtop
+    status: planned
+    summary: Standard peg transfer.
+    embodiments: [piper, dvrk_psm]
+    instruction_templates: ["move the {colour} peg to the other side"]
+    needs: [peg board asset]
+    source: i4h surgical_lift_block
+
+  - id: T-06
+    name: trocar_assembly
+    track: C
+    level: L2
+    scene: benchtop
+    status: planned
+    summary: Insert the obturator into the trocar sleeve and place the assembly in the tray.
+    embodiments: [g1_revo2, piper]
+    instruction_templates: ["assemble the trocar"]
+    needs: [i4h trocar assets]
+    source: i4h assemble_trocar (G1, GR00T N1.5)
+
+  - id: T-07
+    name: scalpel_blade_loading
+    track: C
+    level: L2
+    scene: benchtop
+    status: planned
+    summary: Slide a blunt simulation blade onto the scalpel handle tang.
+    embodiments: [dual_piper]
+    instruction_templates: ["load a blade on the scalpel"]
+    needs: [blade asset, dual arm]
+    source: WardZero scalpel_handle + new blade
+
+  - id: T-08
+    name: sort_by_class
+    track: C
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: sort
+    summary: Sort used instruments from the Mayo tray into the cleaning basket for their class.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "sort the used instruments into the cleaning baskets"
+    randomisation:
+      n_items: [2, 3]
+    success:
+      all_sorted: true
+      dropped: false
+    limits: {max_steps: 2200, control_hz: 20}
+    source: WardZero instruments
+
+  - id: T-09
+    name: occluded_count_under_towel
+    track: C
+    level: L3
+    scene: benchtop
+    status: planned
+    summary: Fold back a towel to reveal and count hidden instruments.
+    embodiments: [piper]
+    instruction_templates: ["count the instruments under the towel"]
+    needs: [cloth simulation]
+    source: i4h Newton cloth (tablecloth)
+
+  - id: T-10
+    name: peel_pack_presentation
+    track: C
+    level: L2
+    scene: theatre_piper
+    status: planned
+    summary: Present a suture packet with the peel tab toward the receiver.
+    embodiments: [piper]
+    instruction_templates: ["open suture, peel side to me"]
+    needs: [suture packet asset]
+    source: new asset

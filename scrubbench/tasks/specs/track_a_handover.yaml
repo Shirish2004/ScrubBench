@@ -1,0 +1,213 @@
+tasks:
+  - id: H-01
+    name: rack_to_hand_handover
+    track: A
+    level: L1
+    scene: theatre_piper
+    status: ready
+    oracle: handover
+    summary: Pick the named instrument from the rack and present it handle-first to the surgeon's hand; release only after the hand closes.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+      - "{instrument}, please"
+      - "pass the {instrument} to the surgeon"
+    randomisation:
+      receiver_offset_m: [[-0.04, 0.04], [-0.04, 0.04], [-0.03, 0.05]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    safety:
+      tip_toward_receiver_deg_min: 30
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero g1_mission scrub-nurse tree, 7 instruments, surgeon_hand site
+
+  - id: H-02
+    name: hand_to_rack_take_back
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: take_back
+    summary: Take a used instrument from the surgeon's hand and return it upright to its rack slot.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
+    instruction_templates:
+      - "take the {instrument} back"
+      - "put the {instrument} back in the rack"
+    randomisation:
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
+    success:
+      instrument_in_slot: true
+      receiver_released: true
+      dropped: false
+    limits: {max_steps: 800, control_hz: 20}
+    source: WardZero _return_to_rack stand-in
+
+  - id: H-03
+    name: handover_with_distractors
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: handover
+    summary: Hand over the named instrument when a visually similar one sits next to it; rack order is shuffled.
+    embodiments: [piper]
+    instruments: [scissors, needle_driver, adson_forceps, angled_tweezers]
+    instruction_templates:
+      - "{instrument}, not the {distractor}"
+      - "I need the {instrument}, not the {distractor}"
+      - "give me the {instrument}"
+    randomisation:
+      rack_order: shuffled
+      distractor_pairs: [[scissors, needle_driver], [adson_forceps, angled_tweezers]]
+      receiver_offset_m: [[-0.04, 0.04], [-0.04, 0.04], [-0.03, 0.05]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero instruments; new predicates
+
+  - id: H-04
+    name: handover_to_moving_hand
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: handover
+    dynamic: true
+    summary: Deliver an instrument while the surgeon's hand drifts along a smooth path during the reach.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+      - "{instrument}, quickly"
+    randomisation:
+      receiver_motion: {amplitude_m: [0.03, 0.08], period_s: [3.0, 6.0]}
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 800, control_hz: 20}
+    source: surgeon pose randomisation + kinematic hand schedule
+
+  - id: H-05
+    name: sequenced_exchange
+    track: A
+    level: L3
+    scene: theatre_piper
+    status: ready
+    oracle: handover_sequence
+    summary: Serve a queue of requests; after each handover the surgeon hands the previous instrument back, which goes to its slot.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
+    instruction_templates:
+      - "{instrument}, then the {next_instrument}"
+    randomisation:
+      sequence_length: 3
+    success:
+      all_requests_served: true
+      dropped: false
+    limits: {max_steps: 2600, control_hz: 20}
+    source: WardZero request queue (RequestInstrument service)
+
+  - id: H-06
+    name: bimanual_needle_driver_pass
+    track: A
+    level: L2
+    scene: theatre_dual_piper
+    status: planned
+    summary: Pass a needle driver from one arm to the other before presenting it.
+    embodiments: [dual_piper, dual_psm]
+    instruction_templates: ["pass the needle driver across and hand it over"]
+    needs: [dual_piper embodiment]
+    source: i4h surgical_reach_dual_psm scene
+
+  - id: H-07
+    name: handover_with_hesitation
+    track: A
+    level: L3
+    scene: theatre_piper
+    status: ready
+    oracle: handover_recover
+    summary: The surgeon withdraws the hand mid-transfer; hold the instrument safely, then re-present when the hand returns.
+    embodiments: [piper]
+    instruments: [scalpel_handle, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+    randomisation:
+      withdraw: {distance_m: [0.12, 0.2], hold_s: [1.0, 2.5]}
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 1100, control_hz: 20}
+    source: new
+
+  - id: H-08
+    name: request_change_mid_handover
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: handover_interrupt
+    dynamic: true
+    summary: Mid-transit the surgeon asks for a different instrument; return the first one to its slot and deliver the second.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+    randomisation:
+      interrupt_template: "no, give me the {next_instrument}"
+    success:
+      final_instrument_delivered: true
+      first_instrument_in_slot: true
+      dropped: false
+    limits: {max_steps: 1800, control_hz: 20}
+    source: WardZero request service + new predicate
+
+  - id: H-09
+    name: guarded_needle_driver_handover
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: handover
+    summary: Hand over the needle driver with the jaws pointed away from the palm and a tight position tolerance.
+    embodiments: [piper]
+    instruments: [needle_driver]
+    instruction_templates:
+      - "needle driver"
+      - "hand me the needle driver, jaws away"
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 25
+      handle_toward_palm_deg_max: 20
+      released_after_receiver_closed: true
+      dropped: false
+    safety:
+      tip_toward_receiver_deg_min: 45
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero needle_driver
+
+  - id: H-10
+    name: two_handed_reorient_and_pass
+    track: A
+    level: L2
+    scene: theatre_dual_piper
+    status: planned
+    summary: Pick an instrument lying handle-away, pass it between two hands to flip it, then present handle-first.
+    embodiments: [dual_piper, g1_revo2]
+    instruction_templates: ["turn the {instrument} around and hand it to me"]
+    needs: [dual_piper embodiment]
+    source: G1 two Revo2 hands

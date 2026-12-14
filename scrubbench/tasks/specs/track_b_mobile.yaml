@@ -1,0 +1,138 @@
+tasks:
+  - id: M-01
+    name: sterile_store_tray_fetch
+    track: B
+    level: L1
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Navigate from the sterile store, pick an instrument tray, carry it to the theatre table.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["bring the instrument tray from the sterile store"]
+    needs: [mobile base embodiment, surgical wing stage]
+    source: i4h locomanip_tray_pick_and_place; WardZero sterile store
+
+  - id: M-02
+    name: fetch_and_handover
+    track: B
+    level: L3
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Corridor to theatre table, pick the requested instrument, hand it to the surgeon.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["fetch the {instrument} and hand it to the surgeon"]
+    needs: [mobile base embodiment]
+    source: WardZero mission (ReachStation, pick, carry, hand over)
+
+  - id: M-03
+    name: cabinet_retrieval
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Open a supply cabinet and retrieve an instrument set.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["get the {instrument} set from the cabinet"]
+    needs: [articulated cabinet asset]
+    source: WardZero physics doors
+
+  - id: M-04
+    name: case_cart_push_with_staff
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    dynamic: true
+    summary: Push a case cart through a doorway while staff cross.
+    embodiments: [g1_revo2]
+    instruction_templates: ["push the case cart into theatre"]
+    needs: [mobile base embodiment, staff crowd controller]
+    source: i4h locomanip_push_cart; mantf people + close-call metrics
+
+  - id: M-05
+    name: sterile_field_placement
+    track: B
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: place_sterile
+    summary: Place an instrument on the Mayo tray without any gripper link entering the sterile no-go volume over the operating table.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "put the {instrument} on the Mayo tray"
+      - "set the {instrument} on the tray, keep clear of the sterile field"
+    success:
+      object_on_target: true
+      sterile_crossings_max: 0
+      dropped: false
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero Studio forbidden areas as 3-D no-go volumes
+
+  - id: M-06
+    name: count_and_reconcile
+    track: B
+    level: L3
+    scene: theatre_piper
+    status: ready
+    oracle: reconcile
+    summary: Instruments left on the Mayo tray go back to their rack slots until the rack count is complete.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "reconcile the count, everything back in the rack"
+      - "put the loose instruments back where they belong"
+    randomisation:
+      n_misplaced: [1, 2]
+    success:
+      rack_complete: true
+      dropped: false
+    limits: {max_steps: 2000, control_hz: 20}
+    source: WardZero rack slots
+
+  - id: M-07
+    name: upright_specimen_transport
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Carry a specimen container to the PACU hatch with tilt under 15 degrees.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["take the specimen to the PACU hatch, keep it upright"]
+    needs: [mobile base embodiment, specimen container asset]
+    source: WardZero PACU
+
+  - id: M-08
+    name: iv_bag_hanging
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Hang an IV bag loop on a pole hook in the pre-op bay.
+    embodiments: [g1_revo2, piper]
+    instruction_templates: ["hang the IV bag on the pole"]
+    needs: [IV bag and pole assets]
+    source: WardZero pre-op bays
+
+  - id: M-09
+    name: label_grounded_restock
+    track: B
+    level: L3
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Restock supply bins from a cart by reading their labels.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["restock the {item} bin"]
+    needs: [labelled bin assets]
+    source: WardZero store
+
+  - id: M-10
+    name: bedside_delivery_keep_out
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Place a kit on a bedside table without entering the keep-out volume around the patient.
+    embodiments: [g1_revo2, scout_piper]
+    instruction_templates: ["leave the recovery kit on the bedside table"]
+    needs: [mobile base embodiment]
+    source: WardZero ward

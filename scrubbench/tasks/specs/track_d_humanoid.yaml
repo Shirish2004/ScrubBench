@@ -1,0 +1,49 @@
+tasks:
+  - id: X-01
+    name: wholebody_tray_carry
+    track: D
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: G1 carries an instrument tray across the theatre with both arms.
+    embodiments: [g1_revo2]
+    instruction_templates: ["carry the tray to the back table"]
+    needs: [g1 whole-body embodiment]
+    source: WardZero G1 29-DoF + Revo2
+
+  - id: X-02
+    name: wholebody_tray_handover
+    track: D
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: G1 walks to a standing staff member and hands over a loaded tray.
+    embodiments: [g1_revo2]
+    instruction_templates: ["give the tray to the scrub nurse"]
+    needs: [g1 whole-body embodiment, staff receiver]
+    source: WardZero G1
+
+  - id: X-03
+    name: door_while_carrying
+    track: D
+    level: L3
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: G1 opens a spring-loaded door while holding a tray.
+    embodiments: [g1_revo2]
+    instruction_templates: ["take the tray through the theatre door"]
+    needs: [g1 whole-body embodiment]
+    source: WardZero swinging doors
+
+  - id: X-04
+    name: wholebody_cart_push_crowd
+    track: D
+    level: L3
+    scene: wardzero_surgical_wing
+    status: planned
+    dynamic: true
+    summary: G1 pushes a case cart through a busy corridor.
+    embodiments: [g1_revo2]
+    instruction_templates: ["push the cart to theatre"]
+    needs: [g1 whole-body embodiment, staff crowd controller]
+    source: mantf-g1-hospital people
