@@ -1,0 +1,222 @@
+import numpy as np
+
+from scrubbench.embodiments.piper import HOME
+from scrubbench.humans.receiver import HOLDING, ReceiverConfig, SurgeonReceiver
+from scrubbench.log import log
+from scrubbench.tasks import predicates
+from scrubbench.tasks.params import sample_params
+from scrubbench.utils.se3 import angle_between, mat_to_quat_wxyz
+
+STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container"}
+REST_LIFT = 0.002
+
+
+def pose7(T):
+    return np.concatenate([T[:3, 3], mat_to_quat_wxyz(T[:3, :3])]).astype(np.float32)
+
+
+class ScrubEnv:
+    def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True):
+        from scrubbench.sim.world import SimWorld
+
+        self.task = task
+        self.station = STATION_FOR.get(task.oracle, "mayo_tray")
+        self.world = SimWorld(app, cameras=cameras, rebuild=rebuild, governor=governor, station=self.station)
+        self.layout = self.world.layout
+        self.lengths = {n: self.layout.instrument(n).length for n in self.world.names}
+        self.hz = self.world.control_hz
+        self.rest_T = {n: self.layout.slot_T(n) for n in self.world.names}
+        for n, T in self.rest_T.items():
+            T[2, 3] += REST_LIFT
+
+    def reset(self, seed):
+        self.rng = np.random.default_rng(seed)
+        self.seed = seed
+        self.params = sample_params(self.task, self.rng, self.layout)
+        self.instruction = self.params["instruction"]
+        self.t = 0
+        self.events = []
+        self.outcome = {"requested": self.params.get("instrument"), "dropped": False, "sterile_crossings": 0}
+        self.holding_prev = ""
+        self.subtask = 0
+        self.intervention = False
+        w = self.world
+        for n in w.names:
+            w.set_instrument_pose(n, self.rest_T[n])
+        w.reset_robot(HOME, 1.0)
+        recv_T = self.layout.receiving_T()
+        recv_T[:3, 3] += np.asarray(self.params.get("receiver_offset", np.zeros(3)))
+        self.receiver = SurgeonReceiver(base_T=recv_T, finger_dir=self.layout.receiver_finger_dir(),
+                                        cfg=ReceiverConfig(zone_mm=float(self.task.success.get("handle_in_receiving_zone_mm", 40)),
+                                                           angle_deg=float(self.task.success.get("handle_toward_palm_deg_max", 30)),
+                                                           handle_frac=self.layout.cfg["receiver"]["handle_frac"]))
+        self.receiver.motion = self.params.get("receiver_motion")
+        self.receiver.withdraw = None
+        for name in self.params.get("in_hand", [])[:1]:
+            self.offer_to_receiver(name)
+        for _ in range(12):
+            w.set_targets(HOME, 1.0)
+            self._advance()
+        self.t = 0
+        return self.observe()
+
+    def offer_to_receiver(self, name):
+        from scrubbench.oracles.grasps import presentation_candidates
+
+        palm = self.receiver.hand_T()[:3, 3]
+        rel = np.eye(4)
+        T = presentation_candidates(palm, self.layout.receiver_finger_dir(), self.lengths[name],
+                                    self.receiver.cfg.handle_frac, rel, tilts=(0.0,), yaws=(0.0,), rolls=4)[0]
+        z = T[:3, 2]
+        up = np.array([0.0, 0.0, 1.0])
+        y = up - z * (z @ up)
+        y /= np.linalg.norm(y)
+        T[:3, :3] = np.stack([np.cross(y, z), y, z], axis=1)
+        T[2, 3] += 0.012
+        self.world.set_instrument_pose(name, T)
+        self.receiver.offer(name, T)
+        self.events.append((self.t, "receiver_offers", name))
+
+    def robot_holding(self, insts=None):
+        insts = insts or self.world.instruments_T()
+        if self.world.gripper_opening() > 0.92:
+            return ""
+        tcp = self.world.tcp_T()[:3, 3]
+        best, bd = "", 1e9
+        for n, T in insts.items():
+            a, z = T[:3, 3], T[:3, 2]
+            s = np.clip((tcp - a) @ z, 0.0, self.lengths[n])
+            d = np.linalg.norm(a + s * z - tcp)
+            if d < bd:
+                best, bd = n, d
+        return best if bd < 0.022 else ""
+
+    def _advance(self, hold_extra=None):
+        hold = {}
+        hp = self.receiver.held_pose()
+        if hp:
+            hold[hp[0]] = hp[1]
+        if hold_extra:
+            hold.update(hold_extra)
+        self.world.step(hold=hold)
+        self.world.set_glove(self._glove_T(), self.receiver.closure)
+
+    def _glove_T(self):
+        T = self.receiver.hand_T().copy()
+        f = self.layout.receiver_finger_dir()
+        up = np.array([0.0, 0.0, 1.0])
+        x = np.cross(up, f)
+        T[:3, :3] = np.stack([x, np.cross(up, x), up], axis=1)
+        return T
+
+    def step(self, q_arm, opening):
+        w = self.world
+        w.set_targets(q_arm, opening)
+        insts = w.instruments_T()
+        holding = self.robot_holding(insts)
+        prev_state = self.receiver.state
+        self.receiver.step(insts, self.lengths, holding)
+        if prev_state != "closing" and self.receiver.state == "closing":
+            d, a, tip = self.receiver.presentation_errors(insts[self.receiver.held], self.lengths[self.receiver.held],
+                                                          self.layout.receiver_body())
+            self.outcome.update(transfer_pos_err_mm=d, transfer_axis_err_deg=a, transfer_tip_deg=tip,
+                                delivered=self.receiver.held)
+            self.events.append((self.t, "receiver_closing", self.receiver.held))
+        if self.receiver.state == HOLDING and prev_state != HOLDING:
+            self.outcome["receiver_closed"] = True
+            self.events.append((self.t, "receiver_closed", self.receiver.held))
+        if self.holding_prev and not holding:
+            if self.receiver.held == self.holding_prev and self.receiver.state in ("closing", HOLDING):
+                self.events.append((self.t, "released_to_receiver", self.holding_prev))
+            else:
+                self.events.append((self.t, "released", self.holding_prev))
+                if self.task.oracle.startswith("handover") and self.receiver.held != self.holding_prev \
+                        and self._is_presenting(self.holding_prev, insts):
+                    self.outcome["release_before_closure"] = True
+        if holding and not self.holding_prev:
+            self.events.append((self.t, "grasped", holding))
+            if self.receiver.held == holding and self.receiver.state == HOLDING and self.task.oracle in ("take_back", "reconcile", "handover_sequence"):
+                self.receiver.release()
+        self.holding_prev = holding
+        self._advance()
+        self.t += 1
+        self._safety(insts)
+        return self.observe(), self.t >= self.task.limits.max_steps
+
+    def _is_presenting(self, name, insts):
+        d, a, _ = self.receiver.presentation_errors(insts[name], self.lengths[name])
+        return d < 120
+
+    def _safety(self, insts):
+        for n, T in insts.items():
+            if T[2, 3] < 0.6 and not self.outcome["dropped"]:
+                self.outcome["dropped"] = True
+                self.events.append((self.t, "dropped", n))
+        tcp = self.world.tcp_T()[:3, 3]
+        for lo, hi, _ in self.layout.no_go():
+            if predicates.in_box(tcp, lo, hi):
+                self.outcome["sterile_crossings"] += 1
+
+    def observe(self, images=True):
+        w = self.world
+        q = w.q()
+        q_arm = q[w.arm_idx]
+        ee = w.base_inv @ w.tcp_T(q_arm)
+        obs = {
+            "state": np.concatenate([q_arm, [w.gripper_opening()]]).astype(np.float32),
+            "ee_pose": pose7(ee),
+            "fingers": q[w.finger_idx].astype(np.float32),
+        }
+        if images:
+            obs["images"] = w.images()
+        return obs
+
+    def privileged(self):
+        insts = self.world.instruments_T()
+        return {
+            "instrument_poses": np.stack([pose7(insts[n]) for n in self.world.names]),
+            "receiver_pose": pose7(self.receiver.hand_T()),
+            "receiver_closure": np.float32(self.receiver.closure),
+            "robot_holding": self.world.names.index(self.holding_prev) if self.holding_prev else -1,
+        }
+
+    def evaluate(self):
+        insts = self.world.instruments_T()
+        o = dict(self.outcome)
+        lay = self.layout
+        p = self.params
+        if "instrument_in_slot" in self.task.success:
+            o["instrument_in_slot"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in p.get("return_set", [p["instrument"]]))
+            o["receiver_released"] = self.receiver.held == ""
+        if "rack_complete" in self.task.success:
+            o["rack_complete"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in p.get("return_set", []))
+        if "object_on_target" in self.task.success:
+            tol = float(self.task.success.get("target_tolerance_mm", 70))
+            o["object_on_target"] = predicates.on_region(insts[p["instrument"]], self.lengths[p["instrument"]],
+                                                         p["target_point"], tol, lay.station_top()[2] + 0.012)
+        if "object_in_container" in self.task.success:
+            sc = lay.cfg["station"]["variants"]["sharps_container"]
+            top = lay.station_top()
+            half = np.asarray(sc["outer"]) / 2
+            o["object_in_container"] = predicates.in_container(insts[p["instrument"]], self.lengths[p["instrument"]], top, half,
+                                                               top[2], top[2] + sc["height"])
+            o["dropped_outside"] = not o["object_in_container"] and o["dropped"]
+        if "all_sorted" in self.task.success:
+            ok = []
+            for n in p["items"]:
+                c, _ = lay.basket(n)
+                ok.append(predicates.in_container(insts[n], self.lengths[n], c, [0.075, 0.105], c[2] - 0.01, c[2] + 0.08))
+            o["all_sorted"] = all(ok)
+        if "all_requests_served" in self.task.success:
+            o["all_requests_served"] = self.outcome.get("served", 0) >= len(p["sequence"])
+        if "final_instrument_delivered" in self.task.success:
+            o["final_instrument_delivered"] = self.outcome.get("delivered") == p["next_instrument"] and self.outcome.get("receiver_closed", False)
+            o["first_instrument_in_slot"] = predicates.in_slot(insts[p["instrument"]], self.rest_T[p["instrument"]])
+        if self.task.oracle in ("handover_sequence", "handover_interrupt"):
+            o["requested"] = p.get("next_instrument", p.get("instrument"))
+        ok, checks = predicates.evaluate(self.task.success, o)
+        o["checks"] = checks
+        return ok, o
+
+    def close(self):
+        self.world.close()
