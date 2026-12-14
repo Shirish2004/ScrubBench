@@ -1,0 +1,30 @@
+[workspace]
+name = "scrubbench"
+version = "0.1.0"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+numpy = ">=1.26,<2.3"
+pyyaml = ">=6"
+pytest = ">=8"
+pyarrow = ">=15"
+ffmpeg = "*"
+
+[pypi-dependencies]
+scrubbench = { path = ".", editable = true }
+usd-core = ">=25.5"
+opencv-python-headless = "*"
+
+[tasks]
+test = "python -m pytest -q tests"
+tasks = "python -m scrubbench.cli tasks"
+build-stage = "python -m scrubbench.cli build-stage"
+isaac-smoke = "bash scripts/isaac.sh scripts/smoke.py"
+collect = "bash scripts/isaac.sh scripts/collect.py"
+teleop = "bash scripts/isaac.sh scripts/collect.py --mode teleop"
+live = "bash scripts/isaac.sh scripts/collect.py --gui --live"
+replay = "python -m scrubbench.cli replay"
+datasets = "python -m scrubbench.cli datasets"
+export = "python -m scrubbench.cli export"
