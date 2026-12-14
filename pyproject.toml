@@ -13,7 +13,7 @@ authors = [{ name = "Shirish Shekhar Jha" }]
 dependencies = ["numpy>=1.24", "pyyaml>=6"]
 
 [project.optional-dependencies]
-export = ["pyarrow>=15"]
+export = ["pyarrow>=15", "pandas>=2.1"]
 dev = ["pytest>=8", "ruff"]
 
 [project.scripts]
