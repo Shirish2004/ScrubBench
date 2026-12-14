@@ -178,6 +178,9 @@ def build(layout_name="theatre_piper", out=None, with_room=True, station=None):
         _open_box(stage, "/World/Props/mayo_tray", (sx, sy, top - 0.006), v["size"], 0.02, 0.006, mats["steel"])
         _box(stage, "/World/Props/mayo_tray/drape", (sx, sy, top + 0.0005), (v["size"][0] - 0.02, v["size"][1] - 0.02, 0.001), mats["drape"], collide=False)
     if variant == "cleaning_baskets":
+        span = max(abs(v[k]["offset"][0]) + v[k]["size"][0] / 2 for k in ("sharp", "blunt")) * 2 + 0.02
+        depth = max(v[k]["size"][1] for k in ("sharp", "blunt")) + 0.02
+        _box(stage, "/World/Props/basket_shelf", (sx, sy, top - 0.016), (span, depth, 0.008), mats["steel"])
         for k in ("sharp", "blunt"):
             b = v[k]
             _open_box(stage, f"/World/Props/basket_{k}", (sx + b["offset"][0], sy + b["offset"][1], top - 0.006), b["size"], 0.05, 0.005, mats[f"basket_{k}"])

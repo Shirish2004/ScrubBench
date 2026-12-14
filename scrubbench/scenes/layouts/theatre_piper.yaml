@@ -21,8 +21,8 @@ station:
       size: [0.30, 0.22]
       regions: {left: [-0.08, 0.0], centre: [0.0, 0.0], right: [0.08, 0.0]}
     cleaning_baskets:
-      sharp: {offset: [-0.075, 0.0], size: [0.14, 0.20]}
-      blunt: {offset: [0.075, 0.0], size: [0.14, 0.20]}
+      sharp: {offset: [-0.105, 0.0], size: [0.20, 0.14]}
+      blunt: {offset: [0.105, 0.0], size: [0.20, 0.14]}
     sharps_container:
       outer: [0.13, 0.13]
       height: 0.16
