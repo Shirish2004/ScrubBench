@@ -130,17 +130,39 @@ def build(layout_name="theatre_piper", out=None, with_room=True, station=None):
         x = _xform(stage, f"/World/Theatre/{name}", T=lay.object_T(name))
         x.GetPrim().GetReferences().AddReference(os.path.relpath(paths.wardzero_objects() / "usd" / f"{name}.usd", out.parent))
 
+    surgeon_usd = Usd.Stage.Open(str(paths.wardzero_objects() / "usd" / "surgeon.usd"))
+    for prim in surgeon_usd.Traverse():
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            rel = str(prim.GetPath()).replace("/surgeon", "/World/Theatre/surgeon", 1)
+            UsdPhysics.CollisionAPI.Apply(stage.OverridePrim(rel)).CreateCollisionEnabledAttr(False)
     UsdGeom.Scope.Define(stage, INSTRUMENT_ROOT)
     for name in lay.instruments():
         x = _xform(stage, f"{INSTRUMENT_ROOT}/{name}", T=lay.slot_T(name))
         x.GetPrim().GetReferences().AddReference(os.path.relpath(paths.wardzero_objects() / "usd" / f"{name}.usd", out.parent))
         x.GetPrim().SetCustomDataByKey("scrubbench:type", "instrument")
+        rb = x.GetPrim()
+        rb.CreateAttribute("physxRigidBody:solverPositionIterationCount", Sdf.ValueTypeNames.Int).Set(24)
+        rb.CreateAttribute("physxRigidBody:solverVelocityIterationCount", Sdf.ValueTypeNames.Int).Set(4)
+        rb.CreateAttribute("physxRigidBody:maxDepenetrationVelocity", Sdf.ValueTypeNames.Float).Set(0.5)
+        rb.CreateAttribute("physxRigidBody:enableCCD", Sdf.ValueTypeNames.Bool).Set(True)
 
     r = cfg["robot"]
     ped = r["pedestal"]
     _box(stage, "/World/Robot/pedestal", (r["pos"][0], r["pos"][1], r["pos"][2] / 2), (ped["size"][0], ped["size"][1], r["pos"][2]), mats["pedestal"])
     x = _xform(stage, ROBOT_PRIM, pos=r["pos"], yaw=r["yaw"])
     x.GetPrim().GetReferences().AddReference(os.path.relpath(paths.ASSETS / "robots" / "piper" / "piper_scrubbench.usda", out.parent))
+    root_link = stage.OverridePrim(ROBOT_PRIM + "/Geometry/dummy_link/base_link")
+    root_link.CreateAttribute("physxArticulation:solverPositionIterationCount", Sdf.ValueTypeNames.Int).Set(32)
+    root_link.CreateAttribute("physxArticulation:solverVelocityIterationCount", Sdf.ValueTypeNames.Int).Set(4)
+    grip = UsdShade.Material.Define(stage, "/World/Looks/finger_pad")
+    pm = UsdPhysics.MaterialAPI.Apply(grip.GetPrim())
+    pm.CreateStaticFrictionAttr(1.6)
+    pm.CreateDynamicFrictionAttr(1.4)
+    pm.CreateRestitutionAttr(0.0)
+    finger_root = ROBOT_PRIM + "/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base"
+    for f in ("link7", "link8"):
+        fp = stage.OverridePrim(f"{finger_root}/{f}")
+        UsdShade.MaterialBindingAPI.Apply(fp).Bind(grip, UsdShade.Tokens.strongerThanDescendants, "physics")
 
     st = cfg["station"]
     sx, sy, top = st["pos"][0], st["pos"][1], st["top"]
