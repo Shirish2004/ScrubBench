@@ -29,3 +29,5 @@ live = "bash scripts/isaac.sh scripts/collect.py --gui --live --realtime --hold-
 replay = "python -m scrubbench.cli replay"
 datasets = "python -m scrubbench.cli datasets"
 export = "python -m scrubbench.cli export"
+dev = "bash scripts/isaac.sh scripts/dev_runner.py"
+dev-job = "python scripts/dev_job.py"
