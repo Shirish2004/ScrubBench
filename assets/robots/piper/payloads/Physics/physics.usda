@@ -1,0 +1,304 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "piper"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+over "piper"
+{
+    over "Geometry"
+    {
+        over "dummy_link"
+        {
+            over "base_link" (
+                prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsArticulationRootAPI", "NewtonArticulationRootAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+            )
+            {
+                double[] newton:inertia = [0.00267433, 0.00282612, 0.00089624, -7.3e-7, -0.00017389, 4e-7]
+                bool newton:selfCollisionEnabled = 0
+                point3f physics:centerOfMass = (-0.004736412, 0.000025682913, 0.041451517)
+                float3 physics:diagonalInertia = (0.00087939383, 0.0026911718, 0.0028261244)
+                float physics:mass = 1.02
+                quatf physics:principalAxes = (0.525074, -0.52202547, -0.47658396, -0.47397724)
+
+                over "link1" (
+                    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                )
+                {
+                    double[] newton:inertia = [0.00048916, 0.00040472, 0.00043982, -3.6e-7, -0.00000224, -0.00000242]
+                    point3f physics:centerOfMass = (0.00012150473, 0.00010463216, -0.0043859733)
+                    float3 physics:diagonalInertia = (0.00040455084, 0.00043988694, 0.0004892622)
+                    float physics:mass = 0.71
+                    quatf physics:principalAxes = (0.4722058, 0.52920246, 0.49244472, 0.5044449)
+
+                    over "link2" (
+                        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                    )
+                    {
+                        double[] newton:inertia = [0.00116918, 0.06785384, 0.06774489, -0.00180037, 0.00025146, -0.00000455]
+                        point3f physics:centerOfMass = (0.19866614, -0.010926924, 0.0014212171)
+                        float3 physics:diagonalInertia = (0.001119661, 0.06774502, 0.06790323)
+                        float physics:mass = 1.17
+                        quatf physics:principalAxes = (0.7320014, 0.681167, 0.0105669955, 0.008587546)
+
+                        over "link3" (
+                            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                        )
+                        {
+                            double[] newton:inertia = [0.01361711, 0.00045024, 0.01380322, 0.00165794, -4.8e-7, -4.5e-7]
+                            point3f physics:centerOfMass = (-0.020273766, -0.13391499, -0.00045868265)
+                            float3 physics:diagonalInertia = (0.00024468527, 0.013803205, 0.013822679)
+                            float physics:mass = 0.5
+                            quatf physics:principalAxes = (0.461784, 0.47458988, 0.5370491, 0.522588)
+
+                            over "link4" (
+                                prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                            )
+                            {
+                                double[] newton:inertia = [0.00018501, 0.00018965, 0.00015484, 5.4e-7, 0.0000012, -0.00000841]
+                                point3f physics:centerOfMass = (-0.00009666358, 0.00087606447, -0.004968809)
+                                float3 physics:diagonalInertia = (0.00015286286, 0.00018505155, 0.00019158558)
+                                float physics:mass = 0.38
+                                quatf physics:principalAxes = (-0.42088088, 0.5502786, 0.5550167, 0.46044454)
+
+                                over "link5" (
+                                    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                                )
+                                {
+                                    double[] newton:inertia = [0.00166169, 0.0001851, 0.00164321, 6e-8, -7e-8, 0.00001026]
+                                    point3f physics:centerOfMass = (-0.000041055413, -0.056648668, -0.0037205792)
+                                    float3 physics:diagonalInertia = (0.0001850278, 0.0016432819, 0.0016616903)
+                                    float physics:mass = 0.383
+                                    quatf physics:principalAxes = (0.5008032, 0.499175, 0.5027069, 0.49729896)
+
+                                    over "link6" (
+                                        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                                    )
+                                    {
+                                        double[] newton:inertia = [5.73015540542155e-7, 5.73015540542155e-7, 0.00000106738869138926, -1.98305403089247e-22, -7.2791893904596e-23, -3.4146026640245e-24]
+                                        point3f physics:centerOfMass = (-0.000088259076, 0.000009059838, -0.002)
+                                        float3 physics:diagonalInertia = (5.7301554e-7, 5.7301554e-7, 0.0000010673887)
+                                        float physics:mass = 0.007
+                                        quatf physics:principalAxes = (1, 0, 0, 0)
+
+                                        over "gripper_base" (
+                                            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                                        )
+                                        {
+                                            double[] newton:inertia = [0.00092934, 0.00071447, 0.00039442, 3.4e-7, -0.00000738, 5e-8]
+                                            point3f physics:centerOfMass = (-0.00018380716, 0.00008050331, 0.032143667)
+                                            float3 physics:diagonalInertia = (0.0003943182, 0.00071446947, 0.00092944235)
+                                            float physics:mass = 0.45
+                                            quatf physics:principalAxes = (0.7119662, 0.00062179874, -0.7022132, 0.0004933253)
+
+                                            over "link7" (
+                                                prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                                            )
+                                            {
+                                                double[] newton:inertia = [0.00007371, 0.00000781, 0.0000747, -0.00000113, 2.1e-7, -0.00001372]
+                                                point3f physics:centerOfMass = (0.00065123185, -0.049192987, 0.009722588)
+                                                float3 physics:diagonalInertia = (0.0000050885983, 0.00007367825, 0.00007745314)
+                                                float physics:mass = 0.025
+                                                quatf physics:principalAxes = (-0.10930237, 0.70415515, 0.70100594, 0.028446993)
+                                            }
+
+                                            over "link8" (
+                                                prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
+                                            )
+                                            {
+                                                double[] newton:inertia = [0.00007371, 0.00000781, 0.0000747, -0.00000113, 2.1e-7, -0.00001372]
+                                                point3f physics:centerOfMass = (0.00065123185, -0.049192987, 0.009722588)
+                                                float3 physics:diagonalInertia = (0.0000050885983, 0.00007367825, 0.00007745314)
+                                                float physics:mass = 0.025
+                                                quatf physics:principalAxes = (-0.10930237, 0.70415515, 0.70100594, 0.028446993)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        def PhysicsRevoluteJoint "joint1" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1>
+            point3f physics:localPos0 = (0, 0, 0.123)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (1, 0, 0, 0)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = -150.00035
+            float physics:upperLimit = 150.00035
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsRevoluteJoint "joint2" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2>
+            point3f physics:localPos0 = (0, 0, 0)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (-0.04800844, 0.04801344, 0.7054761, 0.70547384)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 179.90875
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsRevoluteJoint "joint3" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3>
+            point3f physics:localPos0 = (0.28503, 0, 1.0587912e-22)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.6239962, -6.591949e-17, -5.551115e-17, -0.7814274)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = -169.99658
+            float physics:upperLimit = 0
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsRevoluteJoint "joint4" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4>
+            point3f physics:localPos0 = (-0.021984, -0.25075, 2.1175824e-22)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, 0.7071081, 6.526198e-17, 0)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = -99.98113
+            float physics:upperLimit = 99.98113
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsRevoluteJoint "joint5" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5>
+            point3f physics:localPos0 = (0, 0, 0)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, -0.7071081, -1.2077186e-16, 5.551115e-17)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = -69.90085
+            float physics:upperLimit = 69.90085
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsRevoluteJoint "joint6" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+            float drive:angular:physics:maxForce = 100
+            float newton:velocityLimit = 572.9578
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6>
+            point3f physics:localPos0 = (0.000088259, -0.091, 0)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, 0.7071081, 1.3262058e-16, -5.551115e-17)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = -120.00028
+            float physics:upperLimit = 120.00028
+            custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsFixedJoint "base_to_dummy"
+        {
+            custom rel physics:body0
+            append rel physics:body0 = </piper>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link>
+            point3f physics:localPos0 = (0, 0, 0)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (1, 0, 0, 0)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+        }
+
+        def PhysicsFixedJoint "joint6_to_gripper_base"
+        {
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            point3f physics:localPos0 = (-2.7755576e-17, 2.646978e-23, -1.3877788e-17)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (1, 0, 0, 0)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+        }
+
+        def PhysicsFixedJoint "joint7"
+        {
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>
+            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, 0.7071081, 2.159934e-17, 2.220446e-16)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+        }
+
+        def PhysicsFixedJoint "joint8"
+        {
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>
+            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.0000025973434, 0.000002597353, 0.7071081, 0.70710546)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+        }
+    }
+}
+

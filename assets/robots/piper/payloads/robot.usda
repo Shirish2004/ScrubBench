@@ -1,0 +1,171 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "piper"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+over "piper" (
+    prepend apiSchemas = ["IsaacRobotAPI"]
+)
+{
+    prepend rel isaac:physics:robotJoints = [
+        </piper/Physics/base_to_dummy>,
+        </piper/Physics/joint1>,
+        </piper/Physics/joint2>,
+        </piper/Physics/joint3>,
+        </piper/Physics/joint4>,
+        </piper/Physics/joint5>,
+        </piper/Physics/joint6>,
+        </piper/Physics/joint6_to_gripper_base>,
+        </piper/Physics/joint7>,
+        </piper/Physics/joint8>,
+    ]
+    prepend rel isaac:physics:robotLinks = [
+        </piper/Geometry/dummy_link/base_link>,
+        </piper/Geometry/dummy_link/base_link/link1>,
+        </piper/Geometry/dummy_link/base_link/link1/link2>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>,
+        </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>,
+    ]
+    token isaac:robotType = "Default"
+
+    over "Geometry"
+    {
+        over "dummy_link"
+        {
+            over "base_link" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+                over "link1" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "link2" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                        over "link3" (
+                            prepend apiSchemas = ["IsaacLinkAPI"]
+                        )
+                        {
+                            over "link4" (
+                                prepend apiSchemas = ["IsaacLinkAPI"]
+                            )
+                            {
+                                over "link5" (
+                                    prepend apiSchemas = ["IsaacLinkAPI"]
+                                )
+                                {
+                                    over "link6" (
+                                        prepend apiSchemas = ["IsaacLinkAPI"]
+                                    )
+                                    {
+                                        over "gripper_base" (
+                                            prepend apiSchemas = ["IsaacLinkAPI"]
+                                        )
+                                        {
+                                            over "link7" (
+                                                prepend apiSchemas = ["IsaacLinkAPI"]
+                                            )
+                                            {
+                                            }
+
+                                            over "link8" (
+                                                prepend apiSchemas = ["IsaacLinkAPI"]
+                                            )
+                                            {
+                                            }
+
+                                            over "gripper_center" (
+                                                prepend apiSchemas = ["IsaacSiteAPI"]
+                                            )
+                                            {
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        over "base_to_dummy" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint4" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint5" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint6" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint6_to_gripper_base" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint7" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "joint8" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+    }
+}
+

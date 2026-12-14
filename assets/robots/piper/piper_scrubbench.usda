@@ -1,0 +1,56 @@
+#usda 1.0
+(
+    defaultPrim = "piper"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "piper" (
+    prepend references = @./piper_description.usda@
+    variants = {
+        string Physics = "physx"
+    }
+)
+{
+    over "Physics"
+    {
+        def PhysicsPrismaticJoint "joint7" (
+            prepend apiSchemas = ["PhysicsDriveAPI:linear", "PhysxJointAPI", "PhysicsJointStateAPI:linear"]
+        )
+        {
+            uniform token physics:axis = "Z"
+            rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>
+            point3f physics:localPos0 = (0, 0, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, 0.7071081, 0, 0)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 0.035
+            uniform token drive:linear:physics:type = "force"
+            float drive:linear:physics:stiffness = 4000
+            float drive:linear:physics:damping = 120
+            float drive:linear:physics:maxForce = 40
+        }
+
+        def PhysicsPrismaticJoint "joint8" (
+            prepend apiSchemas = ["PhysicsDriveAPI:linear", "PhysxJointAPI", "PhysicsJointStateAPI:linear"]
+        )
+        {
+            uniform token physics:axis = "Z"
+            rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>
+            point3f physics:localPos0 = (0, 0, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.0000025973434, 0.000002597353, 0.7071081, 0.70710546)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 0.035
+            uniform token drive:linear:physics:type = "force"
+            float drive:linear:physics:stiffness = 4000
+            float drive:linear:physics:damping = 120
+            float drive:linear:physics:maxForce = 40
+        }
+    }
+}

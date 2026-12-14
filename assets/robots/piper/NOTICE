@@ -1,0 +1,3 @@
+AgileX Piper robot description (piper_ros / piper_description, MIT License, AgileX Robotics),
+converted to USD with the URDF USD Converter v0.3.2. piper_scrubbench.usda adds prismatic finger
+joints (joint7, joint8) that the conversion had authored as fixed joints.
