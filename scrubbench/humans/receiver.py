@@ -16,6 +16,7 @@ class ReceiverConfig:
     close_steps: int = 14
     open_steps: int = 10
     handle_frac: float = 0.86
+    refractory_steps: int = 60
 
 
 @dataclass
@@ -33,6 +34,7 @@ class SurgeonReceiver:
     withdraw: dict = None
     offset: np.ndarray = field(default_factory=lambda: np.zeros(3))
     t: int = 0
+    accept_after: int = 0
     log: list = field(default_factory=list)
 
     def hand_T(self, t=None):
@@ -64,12 +66,12 @@ class SurgeonReceiver:
         return dist_mm, ang, tip_ang
 
     def offer(self, name, inst_T):
-        self.held, self.state, self.closure = name, HOLDING, 1.0
+        self.held, self.state, self.closure, self.closed_at = name, HOLDING, 1.0, self.t - 1
         self.hold_rel = np.linalg.inv(self.hand_T()) @ inst_T
 
     def step(self, instruments, lengths, robot_holding):
         self.t += 1
-        if self.state == AWAIT and not self.withdrawn():
+        if self.state == AWAIT and not self.withdrawn() and self.t >= self.accept_after:
             ok = None
             for name, T in instruments.items():
                 d, a, _ = self.presentation_errors(T, lengths[name])
@@ -90,6 +92,7 @@ class SurgeonReceiver:
             if self.closure <= 0.0:
                 self.log.append((self.t, "released", self.held))
                 self.state, self.held, self.hold_rel = AWAIT, "", None
+                self.accept_after = self.t + self.cfg.refractory_steps
         return self.held_pose()
 
     def held_pose(self):
