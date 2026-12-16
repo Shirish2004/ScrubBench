@@ -37,12 +37,17 @@ def frame_from(obs, q_cmd, opening, env, instruction_id):
 
 class Collector:
     def __init__(self, env, mode="scripted", cameras=("scene", "wrist"), record=True, keep_failures=False,
-                 versions=None, hud=None, teleop=None, realtime=False, settle_steps=15):
+                 versions=None, hud=None, teleop=None, realtime=False, settle_steps=15, difficulty="standard",
+                 yield_stats=True, early_abort=True, debug_every=0):
         self.env, self.mode, self.cams = env, mode, tuple(cameras)
+        # only accepted episodes reach raw/; keep_failures sends rejected ones to failures/ for debugging
         self.record, self.keep_failures = record, keep_failures
+        self.difficulty, self.yield_stats, self.early_abort = difficulty, yield_stats, early_abort
+        env.difficulty = difficulty
         self.versions = versions or {}
         self.hud, self.teleop, self.realtime = hud, teleop, realtime
         self.settle_steps = settle_steps
+        self.debug_every = int(debug_every or 0)      # >0: save a camera frame every N steps to build/debug/
         self.stats = {"ok": 0, "fail": 0}
 
     def _recorder(self, seed):
@@ -89,8 +94,20 @@ class Collector:
                      episode=f"episode {i + 1}/{n}  seed {seed}",
                      stats=f"success {self.stats['ok']}  fail {self.stats['fail']}")
 
-    def run_episode(self, seed, i=0, n=1):
+    def run_until_accepted(self, seed, i=0, n=1, retries=2):
+        """One seed: the attempt plus up to `retries` re-runs (same parameters, other timing jitter)."""
+        r = None
+        for k in range(retries + 1):
+            r = self.run_episode(seed, i, n, attempt=k, jitter=k)
+            if r["ok"] or r["cause"] in ("PERSON_CONTACT", "STERILE_BREACH"):
+                break
+        r["retries_used"] = k
+        return r
+
+    def run_episode(self, seed, i=0, n=1, attempt=0, jitter=0):
         env, task = self.env, self.env.task
+        env.difficulty = self.difficulty
+        env.jitter = jitter
         obs = env.reset(seed)
         rec = self._recorder(seed) if self.record else None
         instructions = [env.instruction]
@@ -100,7 +117,15 @@ class Collector:
         error = None
         q, opening = env.world.q_arm(), env.world.gripper_opening()
         t_wall = time.time()
+        prof = {"plan": 0.0, "sim": 0.0, "record": 0.0}      # wall seconds per part (throughput profile)
+        dbg = None
+        if self.debug_every:
+            from scrubbench.data.debug_frames import DebugFrames
+            from scrubbench.tasks import subtasks as _st
+
+            dbg = DebugFrames(task.id, seed, attempt, self.debug_every, self.cams)
         while True:
+            t0 = time.perf_counter()
             if gen is not None and getattr(env, "ssm_hold", False):
                 pass                                   # protective stop: the plan waits until the person has passed
             elif gen is not None:
@@ -112,6 +137,8 @@ class Collector:
                     error = str(exc)
                     log("warn", f"plan error: {exc}")
                     break
+                finally:
+                    prof["plan"] += time.perf_counter() - t0
             else:
                 cmd, stop = self._teleop_command(tstate)
                 if cmd is None:
@@ -120,10 +147,19 @@ class Collector:
                 q, opening = cmd
             if env.instruction != instructions[-1]:
                 instructions.append(env.instruction)
+            t1 = time.perf_counter()
             if rec is not None:
                 rec.add(frame_from(obs, np.asarray(q, float), float(opening), env, len(instructions) - 1), obs["images"],
                         obs.get("annotations"))
-            obs, timeout = env.step(q, opening)
+            t2 = time.perf_counter()
+            snap = dbg is not None and dbg.due(env.t)
+            obs, timeout = env.step(q, opening, images=rec is not None or snap)
+            if snap:
+                dbg.add(env.t, obs.get("images"), f"[{_st.name(env.subtask)}] {_st.describe(env.subtask, env.params, task.receiver)}",
+                        env.events)
+            t3 = time.perf_counter()
+            prof["record"] += t2 - t1
+            prof["sim"] += t3 - t2
             if self.hud and env.t % 2 == 0:
                 self._hud(i, n, seed)
             if self.realtime:
@@ -133,28 +169,59 @@ class Collector:
             if timeout:
                 error = "timeout"
                 break
+            if self.early_abort and gen is not None:
+                bad = env.definite_failure()
+                if bad:
+                    error = f"abort:{bad}"
+                    log("warn", f"early abort at step {env.t}: {bad}")
+                    break
         hold_q = q if error is None and gen is not None else env.world.q_arm()
         hold_o = opening if error is None and gen is not None else env.world.gripper_opening()
         for _ in range(self.settle_steps):
             obs, _ = env.step(hold_q, hold_o)
         ok, outcome = env.evaluate()
         ok = ok and error is None
-        self.stats["ok" if ok else "fail"] += 1
         metrics = {k: v for k, v in outcome.items() if k != "checks"}
         if getattr(env, "ssm", None) and getattr(env, "people_moving", None):
             metrics["separation_monitoring"] = dict(env.ssm)
-        log("done" if ok else "fail", f"{task.id} ep {i}: {'success' if ok else 'failure'} {outcome['checks']} "
-            f"{'' if error is None else error} ({env.t} steps)")
-        path = None
+        path, quality = None, None
         if rec is not None:
+            rec.extra["instructions"] = instructions
+            rec.extra["error"] = error
+            ws = getattr(env.world, "walkers", None)
+            rec.extra["walker_roles"] = list(ws.roles) if ws else []
+            rec.extra["people_moving"] = list(getattr(env, "people_moving", []) or [])
+            rec.extra["collection"] = {"attempt_index": attempt, "retries_used": attempt, "preflight_resamples": 0,
+                                       "difficulty": self.difficulty, "timing_jitter": jitter,
+                                       "yield_context": {"seed_split": __import__("scrubbench.yield_stats", fromlist=["x"]).seed_split(seed)}}
             if ok or self.keep_failures:
-                rec.extra["instructions"] = instructions
-                rec.extra["error"] = error
-                ws = getattr(env.world, "walkers", None)
-                rec.extra["walker_roles"] = list(ws.roles) if ws else []
-                rec.extra["people_moving"] = list(getattr(env, "people_moving", []) or [])
-                path = rec.save(ok, metrics, env.events, self.versions)
-                log("done", f"saved {path}")
+                meta = rec.save(ok, metrics, env.events, self.versions, promote=False)
+                quality = meta.get("telemetry")
+        from scrubbench import yield_stats
+
+        cause = yield_stats.classify(task, ok, error, outcome, env.events, env.t, getattr(env, "ssm", None), quality)
+        ok = ok and not cause                  # strict gate: success predicate, safety rules and train_quality_ok
+        if rec is not None:
+            if ok:
+                path = rec.promote("raw")
+            elif self.keep_failures:
+                if rec.meta.get("success"):
+                    rec.meta.setdefault("collection", {})["rejected_by"] = cause
+                path = rec.promote("failures")
             else:
                 rec.discard()
-        return {"ok": ok, "error": error, "outcome": outcome, "path": path, "steps": env.t}
+        self.stats["ok" if ok else "fail"] += 1
+        wall = time.time() - t_wall
+        prof = {k: round(v, 1) for k, v in prof.items()}
+        log("info", f"{task.id} time: {prof} of {wall:.0f} s over {env.t} steps")
+        if dbg is not None:
+            dbg.add(env.t, env.observe().get("images"), "end", env.events)
+            ddir = dbg.close(f"{'ACCEPTED' if ok else 'REJECTED ' + cause}  error={error}  checks={outcome['checks']}  "
+                             f"steps={env.t}  wall={wall:.0f}s  instruction=\"{env.instruction}\"")
+            log("info", f"debug frames: {ddir}")
+        if self.yield_stats and self.mode == "scripted":
+            yield_stats.record(task, seed, attempt, ok, cause, env.t, wall, self.difficulty)
+        log("done" if ok else "fail", f"{task.id} ep {i}: {'accepted' if ok else 'rejected ' + cause} {outcome['checks']} "
+            f"{'' if error is None else error} ({env.t} steps, {wall:.0f} s){' saved ' + str(path) if path else ''}")
+        return {"ok": ok, "error": error, "cause": cause, "outcome": outcome, "path": path, "steps": env.t,
+                "wall_s": wall, "events": env.events, "profile": prof}

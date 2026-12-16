@@ -24,6 +24,7 @@ class Skills:
         self.w = env.world
         self.lay = env.layout
         self.m = Motion(self.w.kin, self.w.base_T, self.w.q_arm(), opening=1.0, hz=env.hz, joint_speed=0.9, lin_speed=0.16)
+        self.m.speed_scale = 1.0 - 0.2 * min(int(getattr(env, "jitter", 0) or 0), 2)   # retries move slower
         self.bp = self.w.base_T[:3, 3]
         self.target = None            # instrument being picked: the gripper may touch it
         self._setup_collision()

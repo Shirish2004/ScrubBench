@@ -31,7 +31,7 @@ SUBTASKS = {s.id: s for s in [
     Subtask(6, "take_from_hand", "grasp the {instrument} the {receiver} is holding out",
             "the {receiver} has let go of the {instrument}"),
     Subtask(7, "return_to_slot", "put the {instrument} back in its slot", "the {instrument} stands upright in its slot"),
-    Subtask(8, "place", "place the {instrument} on the {target}", "the {instrument} lies on the {target}"),
+    Subtask(8, "place", "place the {instrument} {target_at}", "the {instrument} lies {target_at}"),
     Subtask(9, "drop_tip_down", "drop the {instrument} tip-down into the {target}",
             "the {instrument} is inside the container"),
     Subtask(10, "navigate", "walk to the {destination}", "the base is within 0.15 m of the {destination}"),
@@ -62,7 +62,19 @@ ORACLE_PHASES = {
     "tray_handover": [10, 11, 12, 15, 14],
 }
 
-RECEIVERS = {"surgeon": "surgeon", "anaesthetist": "anaesthetist", "nurse": "circulating nurse"}
+RECEIVERS = {"surgeon": "surgeon", "anaesthetist": "anaesthetist", "nurse": "circulating nurse",
+             "sonographer": "sonographer"}
+# where a place / drop phase puts the instrument when the episode does not name it per item
+TARGETS = {"sharps": "sharps container", "take_back_sharps": "sharps container"}
+BASKETS = {"sharp": "sharps basket", "blunt": "blunt-instrument basket"}
+ITEM_DONE = {7, 8, 9}      # return_to_slot, place, drop_tip_down: the current item is finished
+ITEM_START = {1, 6}        # reach_grasp, take_from_hand: start on the next item after one is finished
+
+
+def at(target):
+    """'in the sharps basket', 'on the Mayo tray'."""
+    inside = any(w in target for w in ("basket", "container", "basin", "bin", "hatch"))
+    return f"{'in' if inside else 'on'} the {target}"
 
 
 def name(i):
@@ -80,6 +92,7 @@ def describe(i, params, receiver="surgeon"):
     fmt = {"instrument": pretty(params.get("instrument", "instrument")),
            "next_instrument": pretty(params.get("next_instrument", "")),
            "side": params.get("side", ""), "target": params.get("target_name", "Mayo tray"),
+           "target_at": at(params.get("target_name", "Mayo tray")),
            "receiver": RECEIVERS.get(params.get("receiver", receiver), receiver),
            "destination": params.get("destination", "instrument table")}
     return s.template.format(**fmt)
@@ -89,10 +102,39 @@ def plan(oracle):
     return [SUBTASKS[i] for i in ORACLE_PHASES.get(oracle, [])]
 
 
+def items(oracle, params):
+    """Instruments the episode handles, in the order the oracle handles them."""
+    for k in ("sequence", "items", "return_set"):
+        if params.get(k):
+            return list(params[k])
+    if oracle == "handover_interrupt" and params.get("next_instrument"):
+        return [params["instrument"], params["next_instrument"]]
+    return [params.get("instrument", "instrument")]
+
+
+def resolve(ids, oracle, params):
+    """Per-step parameters for a run of sub-task ids, so each step names its own instrument and target.
+
+    The current item moves on when a reach or take-from-hand follows a finished item (returned to its slot,
+    placed or dropped): a sequence names its second instrument, a sorting task the basket of each item."""
+    params = params or {}
+    seq, k, prev, out = items(oracle, params), 0, None, []
+    targets = params.get("item_targets") or {}
+    for i in ids:
+        i = int(i)
+        if i in ITEM_START and prev in ITEM_DONE:
+            k = min(k + 1, len(seq) - 1)
+        inst = seq[k]
+        out.append({**params, "instrument": inst,
+                    "target_name": targets.get(inst) or params.get("target_name") or TARGETS.get(oracle, "Mayo tray")})
+        prev = i
+    return out
+
+
 def plan_text(oracle, params=None):
     """Numbered step-by-step description, used as the long-horizon language annotation."""
-    params = params or {}
-    return [f"{k + 1}. {describe(s.id, params)}" for k, s in enumerate(plan(oracle))]
+    ids = ORACLE_PHASES.get(oracle, [])
+    return [f"{k + 1}. {describe(i, p)}" for k, (i, p) in enumerate(zip(ids, resolve(ids, oracle, params)))]
 
 
 def segments(subtask_column):

@@ -1,3 +1,6 @@
+# Track B: mobile manipulation on the Clearpath Ridgeback-Franka (isaac:Robots/Clearpath/RidgebackFranka/
+# ridgeback_franka.usd, BSD-3). Park-and-manipulate: drive to a standoff pose, stop, run the fixed-base arm oracle
+# on the actual base pose. yield_target values are first-pass goals, not measurements.
 tasks:
   - id: M-01
     name: sterile_store_tray_fetch
@@ -6,9 +9,11 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Navigate from the sterile store, pick an instrument tray, carry it to the theatre table.
-    embodiments: [g1_revo2, scout_piper]
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.85
+    skills: [navigate, grasp_handle, carry_level, place_tray]
     instruction_templates: ["bring the instrument tray from the sterile store"]
-    needs: [mobile base embodiment, surgical wing stage]
+    needs: [ridgeback_franka embodiment, holonomic base controller, light handled tray prop, sterile store and theatre table standoff poses]
     source: i4h locomanip_tray_pick_and_place; WardZero sterile store
 
   - id: M-02
@@ -18,9 +23,11 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Corridor to theatre table, pick the requested instrument, hand it to the surgeon.
-    embodiments: [g1_revo2, scout_piper]
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.75
+    skills: [navigate, pick, navigate, handover]
     instruction_templates: ["fetch the {instrument} and hand it to the surgeon"]
-    needs: [mobile base embodiment]
+    needs: [ridgeback_franka embodiment]
     source: WardZero mission (ReachStation, pick, carry, hand over)
 
   - id: M-03
@@ -30,9 +37,11 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Open a supply cabinet and retrieve an instrument set.
-    embodiments: [g1_revo2, scout_piper]
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.70
+    skills: [navigate, open_drawer, pick]
     instruction_templates: ["get the {instrument} set from the cabinet"]
-    needs: [articulated cabinet asset]
+    needs: [ridgeback_franka embodiment, cabinet prop with a damped prismatic drawer and a pinchable handle]
     source: WardZero physics doors
 
   - id: M-04
@@ -42,56 +51,14 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     dynamic: true
+    people_moving: [circulating_nurse]
     summary: Push a case cart through a doorway while staff cross.
-    embodiments: [g1_revo2]
+    embodiments: [ridgeback_franka]
+    yield_target: 0.70
+    skills: [navigate, grasp_handle, push, yield]
     instruction_templates: ["push the case cart into theatre"]
-    needs: [mobile base embodiment, staff crowd controller]
+    needs: [ridgeback_franka embodiment, cart prop on low-friction contact, staff crowd controller]
     source: i4h locomanip_push_cart; mantf people + close-call metrics
-
-  - id: M-05
-    name: sterile_field_placement
-    track: B
-    level: L2
-    scene: theatre_piper
-    status: ready
-    oracle: place_sterile
-    summary: Place an instrument on the Mayo tray without any gripper link entering the sterile no-go volume over the operating table.
-    description: >-
-      Place the named instrument on the Mayo tray. No gripper point may enter the 3-D sterile no-go volume over the operating table at any step.
-    embodiments: [piper]
-    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
-    instruction_templates:
-      - "put the {instrument} on the Mayo tray"
-      - "set the {instrument} on the tray, keep clear of the sterile field"
-    success:
-      object_on_target: true
-      sterile_crossings_max: 0
-      dropped: false
-    limits: {max_steps: 700, control_hz: 20}
-    source: WardZero Studio forbidden areas as 3-D no-go volumes
-
-  - id: M-06
-    name: count_and_reconcile
-    track: B
-    level: L3
-    scene: theatre_piper
-    status: ready
-    oracle: reconcile
-    summary: The surgeon hands back one or two used instruments in turn; each goes back to its rack slot until the count is complete.
-    description: >-
-      The surgeon hands back one or two used instruments in turn. Each goes back to its own rack slot until the count is complete.
-    embodiments: [piper]
-    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
-    instruction_templates:
-      - "reconcile the count, everything back in the rack"
-      - "take the used instruments back to the rack"
-    randomisation:
-      n_misplaced: [1, 2]
-    success:
-      rack_complete: true
-      dropped: false
-    limits: {max_steps: 2000, control_hz: 20}
-    source: WardZero rack slots
 
   - id: M-07
     name: upright_specimen_transport
@@ -100,9 +67,15 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Carry a specimen container to the PACU hatch with tilt under 15 degrees.
-    embodiments: [g1_revo2, scout_piper]
+    success:
+      object_on_target: true
+      carried_tilt_deg_max: 15
+      dropped: false
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.85
+    skills: [navigate, grasp, carry_level]
     instruction_templates: ["take the specimen to the PACU hatch, keep it upright"]
-    needs: [mobile base embodiment, specimen container asset]
+    needs: [ridgeback_franka embodiment, specimen container asset, PACU hatch ledge prop]
     source: WardZero PACU
 
   - id: M-08
@@ -112,9 +85,14 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Hang an IV bag loop on a pole hook in the pre-op bay.
-    embodiments: [g1_revo2, piper]
+    embodiments: [ridgeback_franka, piper]
+    yield_target: 0.60
+    skills: [pick, hook]
     instruction_templates: ["hang the IV bag on the pole"]
     needs: [IV bag and pole assets]
+    robots:
+      ridgeback_franka: {status: planned, needs: [IV bag and pole assets]}
+      piper: {status: planned, needs: [IV bag and pole assets, IV pole within reach of the pedestal]}
     source: WardZero pre-op bays
 
   - id: M-09
@@ -124,9 +102,11 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Restock supply bins from a cart by reading their labels.
-    embodiments: [g1_revo2, scout_piper]
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.65
+    skills: [navigate, pick, place, label_grounding]
     instruction_templates: ["restock the {item} bin"]
-    needs: [labelled bin assets]
+    needs: [ridgeback_franka embodiment, labelled bin assets]
     source: WardZero store
 
   - id: M-10
@@ -136,7 +116,88 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     summary: Place a kit on a bedside table without entering the keep-out volume around the patient.
-    embodiments: [g1_revo2, scout_piper]
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.85
+    skills: [navigate, place, keep_out]
     instruction_templates: ["leave the recovery kit on the bedside table"]
-    needs: [mobile base embodiment]
+    needs: [ridgeback_franka embodiment, bedside table prop, keep_out volume in the layout]
     source: WardZero ward
+
+  - id: M-11
+    name: used_basket_to_decontamination
+    track: B
+    level: L2
+    scene: wardzero_surgical_wing
+    status: planned
+    summary: Carry the used-instrument basket from the theatre to the decontamination bench (follows T-08).
+    description: >-
+      After the instruments have been sorted into the cleaning baskets (T-08), the robot drives to the station,
+      pinches the basket handle, lifts it and carries it level along the corridor to the decontamination bench,
+      where it sets it down inside the marked area and lets go.
+    embodiments: [ridgeback_franka]
+    yield_target: 0.80
+    skills: [navigate, grasp_handle, carry_level, place]
+    instruction_templates:
+      - "take the used instruments to decontamination"
+      - "bring the {basket} to the decon bench"
+    success:
+      object_on_target: true
+      carried_tilt_deg_max: 15
+      dropped: false
+    needs: [ridgeback_franka embodiment, handled basket prop, decontamination bench prop]
+    source: suite v2; instrument reprocessing loop
+
+  - id: M-12
+    name: equipment_to_anaesthetist
+    track: B
+    level: L3
+    scene: wardzero_surgical_wing
+    status: planned
+    receiver: anaesthetist
+    summary: Fetch the syringe or the ultrasound probe from the side table and hand it to the anaesthetist.
+    description: >-
+      The anaesthetist asks for a syringe or the ultrasound probe. The robot drives to the side table, picks the
+      item, drives round the foot of the operating table outside the sterile field, parks beside the anaesthesia
+      machine and presents the item into the anaesthetist's hand, releasing only after the grip.
+    embodiments: [ridgeback_franka]
+    yield_target: 0.70
+    skills: [navigate, pick, navigate, handover]
+    instruments: [syringe, ultrasound_probe]
+    instruction_templates:
+      - "bring the {instrument} to the anaesthetist"
+      - "the anaesthetist needs the {instrument}"
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 50
+      released_after_receiver_closed: true
+      sterile_crossings_max: 0
+      dropped: false
+    needs: [ridgeback_franka embodiment, anaesthetist receiving hand, standoff pose by the anaesthesia machine]
+    source: suite v2; H-13 on a mobile base
+
+  - id: M-14
+    name: go_to_station
+    track: B
+    level: L1
+    scene: wardzero_surgical_wing
+    status: planned
+    dynamic: true
+    people_moving: [circulating_nurse]
+    summary: Drive to the named station among walking staff and stop within 0.15 m and 10 degrees of its standoff pose.
+    description: >-
+      The robot is sent to a named station (instrument table, sterile store, anaesthesia machine, decontamination
+      bench). It plans a path on the inflated occupancy map, drives the holonomic base, slows near people, waits
+      while someone is close in front of it and parks at the station's standoff pose. It calibrates the base
+      controller and the parking that every other mobile task relies on.
+    embodiments: [ridgeback_franka, scout_piper]
+    yield_target: 0.95
+    skills: [navigate]
+    instruction_templates:
+      - "go to the {station}"
+      - "move over to the {station}"
+    success:
+      base_at_goal: true
+      arrival_heading_deg_max: 10
+      no_person_contact: true
+    needs: [ridgeback_franka embodiment, holonomic_velocity base controller, occupancy map and standoff poses in the layout]
+    source: suite v2; base calibration task

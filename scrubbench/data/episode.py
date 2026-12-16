@@ -10,15 +10,23 @@ from scrubbench import __version__, paths
 from scrubbench.data.video import VideoWriter
 
 
-def episode_root(task_slug, mode):
-    return paths.data_root() / "raw" / task_slug / mode
+def episode_root(task_slug, mode, tree="raw"):
+    """raw/ holds accepted episodes only; failures/ holds rejected ones kept for debugging (--keep-failures)."""
+    return paths.data_root() / tree / task_slug / mode
+
+
+def staging_root():
+    return paths.data_root() / "raw" / ".staging"
 
 
 class EpisodeRecorder:
     def __init__(self, task, mode, seed, index, fps, cameras, instruction, extra=None):
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        self.dir = episode_root(task.slug, mode) / f"ep{index:05d}_s{seed}_{stamp}"
-        self.tmp = self.dir.with_name(self.dir.name + ".partial")
+        self.name = f"ep{index:05d}_s{seed}_{stamp}"
+        self.dir = episode_root(task.slug, mode) / self.name
+        # written under raw/.staging and moved into raw/ only once the episode passed the strict gate, so a crash
+        # never leaves a partial episode in raw/
+        self.tmp = staging_root() / f"{task.slug}__{mode}__{self.name}"
         self.tmp.mkdir(parents=True, exist_ok=True)
         self.task, self.mode, self.seed, self.index, self.fps = task, mode, seed, index, fps
         self.instruction = instruction
@@ -82,7 +90,22 @@ class EpisodeRecorder:
             w.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def save(self, success, metrics, events, versions):
+    def save(self, success, metrics, events, versions, promote=True):
+        """Write the episode into staging; with promote, move it to raw/ at once (else call promote() / discard())."""
+        self.meta = self._write(success, metrics, events, versions)
+        return self.promote() if promote else self.meta
+
+    def promote(self, tree="raw"):
+        dest = episode_root(self.task.slug, self.mode, tree) / self.name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if tree != "raw":
+            self.meta["success"] = False
+            (self.tmp / "meta.json").write_text(json.dumps(self.meta, indent=1, default=_json))
+        os.replace(self.tmp, dest)
+        self.dir = dest
+        return dest
+
+    def _write(self, success, metrics, events, versions):
         counts = {k: w.close() for k, w in self.writers.items()}
         self._flush_dense()
         np.savez_compressed(self.tmp / "lowdim.npz", **{k: np.stack(v) for k, v in self.cols.items()})
@@ -109,8 +132,7 @@ class EpisodeRecorder:
         except Exception as exc:               # noqa: BLE001
             meta["telemetry_error"] = repr(exc)
         (self.tmp / "meta.json").write_text(json.dumps(meta, indent=1, default=_json))
-        os.replace(self.tmp, self.dir)
-        return self.dir
+        return meta
 
 
 def _json(o):
@@ -126,6 +148,9 @@ def next_index(task_slug, mode):
     if not root.exists():
         return 0
     idx = [int(p.name[2:7]) for p in root.iterdir() if p.name.startswith("ep") and not p.name.endswith(".partial")]
+    fails = episode_root(task_slug, mode, "failures")
+    if fails.exists():                         # keep indices unique across raw/ and failures/
+        idx += [int(p.name[2:7]) for p in fails.iterdir() if p.name.startswith("ep")]
     return max(idx) + 1 if idx else 0
 
 
@@ -135,7 +160,7 @@ def list_episodes(task_slug=None):
     if not root.exists():
         return out
     for task_dir in sorted(root.iterdir()):
-        if task_slug and task_dir.name != task_slug:
+        if task_dir.name.startswith(".") or (task_slug and task_dir.name != task_slug):
             continue
         for mode_dir in sorted(p for p in task_dir.iterdir() if p.is_dir()):
             for ep in sorted(mode_dir.iterdir()):

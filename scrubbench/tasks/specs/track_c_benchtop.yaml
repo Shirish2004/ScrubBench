@@ -9,6 +9,9 @@ tasks:
     summary: Lay instruments out on the Mayo tray at the positions a spatial instruction names.
     description: >-
       Lay one instrument on the Mayo tray at the side (left, centre, right) that the instruction names, within 45 mm of the region centre.
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -33,6 +36,9 @@ tasks:
     summary: Drop the scalpel tip-down through the sharps container opening.
     description: >-
       Carry the scalpel handle to the sharps container and release it tip-down through the slot in the lid so it ends up inside.
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     embodiments: [piper]
     instruments: [scalpel_handle]
     instruction_templates:
@@ -49,7 +55,7 @@ tasks:
   - id: T-11
     name: sharps_disposal_staff_passing
     track: C
-    level: L2
+    level: L3
     scene: theatre_piper
     status: ready
     oracle: sharps
@@ -84,6 +90,10 @@ tasks:
     summary: Move the scissors from the rack onto the Mayo tray.
     description: >-
       Pick the scissors from the rack and lay them on the Mayo tray.
+    robots:
+      piper: {status: ready}
+      so_arm101: {status: planned}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     embodiments: [piper, so_arm101]
     instruments: [scissors]
     instruction_templates:
@@ -126,9 +136,9 @@ tasks:
     scene: benchtop
     status: planned
     summary: Insert the obturator into the trocar sleeve and place the assembly in the tray.
-    embodiments: [g1_revo2, piper]
+    embodiments: [piper, neo]
     instruction_templates: ["assemble the trocar"]
-    needs: [i4h trocar assets]
+    needs: [i4h trocar assets, articulated hands on neo (the NEO asset has no finger joints)]
     source: i4h assemble_trocar (G1, GR00T N1.5)
 
   - id: T-07
@@ -153,6 +163,9 @@ tasks:
     summary: Move used instruments from the rack into the cleaning basket for their class (sharp or blunt).
     description: >-
       Two or three used instruments go from the rack into the cleaning basket for their class: scalpel and scissors in the blue sharps basket, forceps, tweezers and needle driver in the green blunt basket.
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -188,3 +201,101 @@ tasks:
     instruction_templates: ["open suture, peel side to me"]
     needs: [suture packet asset]
     source: new asset
+
+  - id: M-05
+    name: sterile_field_placement
+    track: C
+    aliases: [T-12]           # re-homed tabletop task; stored episodes keep the id M-05
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: place_sterile
+    summary: Place an instrument on the Mayo tray without any gripper link entering the sterile no-go volume over the operating table.
+    description: >-
+      Place the named instrument on the Mayo tray. No gripper point may enter the 3-D sterile no-go volume over the operating table at any step.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "put the {instrument} on the Mayo tray"
+      - "set the {instrument} on the tray, keep clear of the sterile field"
+    success:
+      object_on_target: true
+      sterile_crossings_max: 0
+      dropped: false
+    limits: {max_steps: 700, control_hz: 20}
+    source: WardZero Studio forbidden areas as 3-D no-go volumes
+
+  - id: M-06
+    name: count_and_reconcile
+    track: C
+    aliases: [T-13]           # re-homed tabletop task; stored episodes keep the id M-06
+    level: L3
+    scene: theatre_piper
+    status: ready
+    oracle: reconcile
+    summary: The surgeon hands back one or two used instruments in turn; each goes back to its rack slot until the count is complete.
+    description: >-
+      The surgeon hands back one or two used instruments in turn. Each goes back to its own rack slot until the count is complete.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "reconcile the count, everything back in the rack"
+      - "take the used instruments back to the rack"
+    randomisation:
+      n_misplaced: [1, 2]
+    success:
+      rack_complete: true
+      dropped: false
+    limits: {max_steps: 2000, control_hz: 20}
+    source: WardZero rack slots
+
+  - id: T-14
+    name: gauze_to_basin
+    track: C
+    level: L1
+    scene: theatre_piper
+    status: planned
+    oracle: place
+    summary: Pick a folded gauze pad from the instrument table and drop it into the kick basin.
+    description: >-
+      A folded gauze pad (rigid pad proxy, no cloth simulation) lies on the instrument table. The robot pinches it,
+      lifts it clear and releases it over the basin so it lands inside.
+    embodiments: [piper]
+    instruments: [gauze_pad]
+    instruction_templates:
+      - "gauze into the basin"
+      - "put the used swab in the basin"
+    randomisation:
+      target_name: kick basin       # names the place target in the sub-task text
+    success:
+      object_in_container: true
+      dropped_outside: false
+    limits: {max_steps: 600, control_hz: 20}
+    needs: [rigid gauze-pad prop and a basin station variant in scenes/props.py]
+    source: suite v2; swab handling
+
+  - id: T-15
+    name: kit_by_list
+    track: C
+    level: L3
+    scene: theatre_piper
+    status: planned
+    oracle: place
+    summary: Assemble the three named instruments on the Mayo tray, left to right, in the order the list gives.
+    description: >-
+      The scrub nurse reads a short list ("scalpel, Adson forceps, then the needle driver"). The robot places each
+      named instrument on the Mayo tray from left to right in that order and leaves the others in the rack.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "set up the tray: {instrument_list}"
+      - "lay out {instrument_list}, left to right"
+    randomisation:
+      n_items: [3, 3]
+    success:
+      object_on_target: true
+      target_tolerance_mm: 45
+      dropped: false
+    limits: {max_steps: 2200, control_hz: 20}
+    needs: [list-conditioned templates, the place oracle repeated over the list, an order predicate]
+    source: suite v2; tray set-up by list

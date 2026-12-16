@@ -10,6 +10,9 @@ tasks:
     description: >-
       The surgeon asks for an instrument by name. The robot picks it out of its upright rack slot with a side grasp, lifts it clear, carries it to the surgeon's open right hand and presents the handle into the palm with the working end pointing away from the surgeon. It keeps holding until the hand has closed, then opens the gripper and backs away.
     embodiments: [piper]
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
     instruction_templates:
       - "hand me the {instrument}"
@@ -39,6 +42,9 @@ tasks:
     description: >-
       The surgeon holds out a used instrument. The robot plans a grasp on the exposed shaft that still allows the rack slot to be reached, closes on it, waits for the hand to open, and stands the instrument back upright in its own slot.
     embodiments: [piper]
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
     instruction_templates:
       - "take the {instrument} back"
@@ -49,6 +55,8 @@ tasks:
       instrument_in_slot: true
       receiver_released: true
       dropped: false
+    excluded_pool:
+      - {instrument: angled_tweezers, reason: "thin shaft; the take-back grasp slips (known H-05 failure); re-include when its yield meets the target", since: 2026-12}
     limits: {max_steps: 800, control_hz: 20}
     source: WardZero _return_to_rack stand-in
 
@@ -63,6 +71,9 @@ tasks:
     description: >-
       As H-01, but the rack holds a look-alike next to the requested instrument (scissors next to the needle driver, Adson forceps next to the tweezers) and the request names the one not to take.
     embodiments: [piper]
+    robots:
+      piper: {status: ready}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     instruments: [scissors, needle_driver, adson_forceps, angled_tweezers]
     instruction_templates:
       - "{instrument}, not the {distractor}"
@@ -112,7 +123,7 @@ tasks:
     track: A
     level: L3
     scene: theatre_piper
-    status: ready
+    status: ready-low-yield
     oracle: handover_sequence
     summary: Serve a queue of requests; after each handover the surgeon hands the previous instrument back, which goes to its slot.
     description: >-
@@ -126,6 +137,8 @@ tasks:
     success:
       all_requests_served: true
       dropped: false
+    excluded_pool:
+      - {instrument: angled_tweezers, reason: "thin shaft; the take-back grasp slips (known H-05 failure); re-include when its yield meets the target", since: 2026-12}
     limits: {max_steps: 2600, control_hz: 20}
     source: WardZero request queue (RequestInstrument service)
 
@@ -138,7 +151,7 @@ tasks:
     summary: Pass a needle driver from one arm to the other before presenting it.
     embodiments: [dual_piper, dual_psm]
     instruction_templates: ["pass the needle driver across and hand it over"]
-    needs: [dual_piper embodiment]
+    needs: [dual_piper embodiment, bimanual oracle]
     source: i4h surgical_reach_dual_psm scene
 
   - id: H-07
@@ -210,6 +223,9 @@ tasks:
       handle_toward_palm_deg_max: 20
       released_after_receiver_closed: true
       dropped: false
+    difficulty:                    # the base success block is `standard`; `easy` is the relaxation for demos
+      easy: {handle_in_receiving_zone_mm: 40, handle_toward_palm_deg_max: 30}
+      standard: {handle_in_receiving_zone_mm: 25, handle_toward_palm_deg_max: 20}
     safety:
       tip_toward_receiver_deg_min: 45
     limits: {max_steps: 700, control_hz: 20}
@@ -222,15 +238,15 @@ tasks:
     scene: theatre_dual_piper
     status: planned
     summary: Pick an instrument lying handle-away, pass it between two hands to flip it, then present handle-first.
-    embodiments: [dual_piper, g1_revo2]
+    embodiments: [dual_piper, neo]
     instruction_templates: ["turn the {instrument} around and hand it to me"]
-    needs: [dual_piper embodiment]
-    source: G1 two Revo2 hands
+    needs: [dual_piper embodiment, articulated hands on neo (the NEO asset has no finger joints)]
+    source: two-handed regrasp; the planned g1_revo2 embodiment is dropped in suite v2
 
   - id: H-11
     name: syringe_handover
     track: A
-    level: L2
+    level: L1
     scene: theatre_piper
     layout: theatre_piper
     status: ready
@@ -245,6 +261,7 @@ tasks:
     embodiments: [piper]
     robots:
       piper: {status: planned, needs: [live verification of the holder pick]}
+      ridgeback_franka: {status: planned, needs: [ridgeback_franka arm validated, standoff pose at the instrument table, Franka finger opening checked against each instrument]}
     instruments: [syringe]
     instruction_templates:
       - "syringe, please"
@@ -292,7 +309,7 @@ tasks:
   - id: H-13
     name: anaesthesia_assist
     track: A
-    level: L3
+    level: L2
     scene: theatre_piper
     layout: theatre_piper
     status: ready
@@ -303,10 +320,10 @@ tasks:
       The anaesthetist stands at the head of the table next to the anaesthesia machine and asks for a syringe. The
       robot takes the syringe from its holder, carries it around the sterile field to the anaesthetist's hand, waits
       for the grip and lets go. It then fetches the face mask from the machine shelf when asked.
-    embodiments: [piper, g1]
+    embodiments: [piper, neo]
     robots:
       piper: {status: planned, needs: [anaesthetist receiving hand (reach_receiver pose on the anaesthetist), reach check from the pedestal]}
-      g1: {status: planned, needs: [whole-body reach, walking around the operating table]}
+      neo: {status: planned, needs: [Tier 1 on neo, whole-body reach, walking around the operating table]}
     instruments: [syringe]
     instruction_templates:
       - "can you pass me the syringe"
@@ -323,7 +340,7 @@ tasks:
   - id: H-14
     name: handover_busy_theatre
     track: A
-    level: L2
+    level: L3
     scene: theatre_piper
     status: ready
     oracle: handover
@@ -354,3 +371,120 @@ tasks:
       protective_separation_m: 0.12
     limits: {max_steps: 1100, control_hz: 20}
     source: "theatre staff traffic; ISO/TS 15066 speed and separation monitoring"
+
+  - id: H-15
+    name: handover_by_description
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: planned
+    oracle: handover
+    summary: Hand over the instrument the surgeon describes by look or use ("the long scissors", "the one with teeth") instead of by name.
+    description: >-
+      The surgeon does not name the instrument but describes it by shape ("the curved one"), size ("the long
+      scissors"), a feature ("the forceps with teeth", "the one with the ratchet") or use ("something to hold the
+      needle"). Exactly one instrument in the rack fits the description. The robot picks that one and hands it over
+      handle-first as in H-01.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {attribute_phrase}"
+      - "I need the {attribute_phrase}, please"
+      - "pass me {use_phrase}"
+    randomisation:
+      receiver_offset_m: [[-0.04, 0.04], [-0.04, 0.04], [-0.03, 0.05]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 700, control_hz: 20}
+    needs: [instrument attribute list in scenes/catalogue.py (shape, length, teeth, ratchet, use), attribute-phrase templates with a check that exactly one rack instrument matches]
+    source: suite v2; language grounding by attributes
+
+  - id: H-16
+    name: handover_receiver_variants
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: planned
+    oracle: handover
+    summary: Hand over to a receiver who differs from the default right hand, palm up (left hand, pronated palm, opposite side of the table).
+    description: >-
+      Each episode draws one receiver preset: the surgeon's left hand, the right hand with the palm turned slightly
+      down (pronated), or the surgeon standing on the opposite side of the operating table. The robot presents the
+      handle into that palm with the working end pointing away and releases only after the hand closes.
+    embodiments: [piper]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+      - "{instrument}, left hand"
+      - "{instrument}, over here"
+    randomisation:
+      receiver_preset: [left_hand, pronated_palm, opposite_side]
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 800, control_hz: 20}
+    needs: [receiver_presets in the theatre_piper layout, every preset reachable in scrubbench check scene]
+    source: suite v2; receiver variability
+
+  - id: H-17
+    name: handover_extended_pool
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: planned
+    oracle: handover
+    summary: Hand over instruments from an extended pool (Metzenbaum scissors, Kelly clamp, towel clip); H-02 take-back reuses the same pool.
+    description: >-
+      As H-01 with three more instruments from the WardZero catalogue: Metzenbaum scissors (long, fine blades), a
+      Kelly clamp (ratcheted, curved jaws) and a towel clip (sharp tips). Each is presented handle-first with the
+      working end away from the palm. Once the hand-over passes, the same pool is enabled for H-02 take-back.
+    embodiments: [piper]
+    instruments: [metzenbaum_scissors, kelly_clamp, towel_clip]
+    instruction_templates:
+      - "hand me the {instrument}"
+      - "{instrument}, please"
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 800, control_hz: 20}
+    needs: [catalogue labels and rack slots for the three instruments, grasp width checked against the Piper opening]
+    source: suite v2; WardZero instrument catalogue
+
+  - id: H-19
+    name: ultrasound_probe_handover
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: planned
+    oracle: handover
+    receiver: sonographer
+    summary: Hand the ultrasound probe to the sonographer, cable trailing away, and release only after the grip.
+    description: >-
+      The sonographer asks for the probe. The robot lifts it from its holder, carries it with the cable trailing
+      away from the patient and presents the probe body into the sonographer's open hand, transducer face down. It
+      lets go only after the hand has closed.
+    embodiments: [piper]
+    instruments: [ultrasound_probe]
+    instruction_templates:
+      - "probe, please"
+      - "hand me the ultrasound probe"
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 800, control_hz: 20}
+    needs: [probe prop from the i4h ultrasound assets, sonographer receiver in the layout]
+    source: suite v2; i4h robotic ultrasound probe

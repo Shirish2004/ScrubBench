@@ -81,7 +81,7 @@ def main():
     book = out / ".stage" / "collected.json"
     book.parent.mkdir(parents=True, exist_ok=True)
     got = json.loads(book.read_text()) if book.exists() else {}
-    tasks = [t for t in registry.ready() if not a.tasks or t.id in a.tasks]
+    tasks = [t for t in registry.runnable() if not a.tasks or t.id in a.tasks]
     rebuild = True
     for t in tasks:
         rec = got.setdefault(t.id, {"slug": t.slug, "ok": [], "tried": []})

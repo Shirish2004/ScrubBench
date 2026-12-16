@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "answer-concisely@anthropic-plugin-directory": true
+  }
+}

@@ -19,6 +19,8 @@ def pose7(T):
 
 
 class ScrubEnv:
+    difficulty = "standard"          # named profile of the task YAML; set before reset()
+
     def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True, world=None, annotators=()):
         from scrubbench.sim.world import SimWorld
 
@@ -36,7 +38,10 @@ class ScrubEnv:
     def reset(self, seed):
         self.rng = np.random.default_rng(seed)
         self.seed = seed
-        self.params = sample_params(self.task, self.rng, self.layout)
+        self.success = self.task.success_for(self.difficulty)
+        self.params = sample_params(self.task, self.rng, self.layout, self.difficulty)
+        if getattr(self, "jitter", 0):        # a retry keeps the episode parameters, re-draws everything after them
+            self.rng = np.random.default_rng([seed, 1000 + int(self.jitter)])
         self.instruction = self.params["instruction"]
         self.t = 0
         self.events = []
@@ -60,8 +65,8 @@ class ScrubEnv:
         recv_T = self.layout.receiving_T()
         recv_T[:3, 3] += np.asarray(self.params.get("receiver_offset", np.zeros(3)))
         self.receiver = SurgeonReceiver(base_T=recv_T, finger_dir=self.layout.receiver_finger_dir(),
-                                        cfg=ReceiverConfig(zone_mm=float(self.task.success.get("handle_in_receiving_zone_mm", 40)),
-                                                           angle_deg=float(self.task.success.get("handle_toward_palm_deg_max", 30)),
+                                        cfg=ReceiverConfig(zone_mm=float(self.success.get("handle_in_receiving_zone_mm", 40)),
+                                                           angle_deg=float(self.success.get("handle_toward_palm_deg_max", 30)),
                                                            handle_frac=self.layout.cfg["receiver"]["handle_frac"]))
         self.receiver.motion = self.params.get("receiver_motion")
         self.receiver.withdraw = None
@@ -168,7 +173,7 @@ class ScrubEnv:
             sep = min(sep, float(d.min()))
         return sep
 
-    def step(self, q_arm, opening):
+    def step(self, q_arm, opening, images=True):
         w = self.world
         sep = self._people_step()
         if sep is not None:
@@ -224,7 +229,7 @@ class ScrubEnv:
         self._advance()
         self.t += 1
         self._safety(insts)
-        return self.observe(), self.t >= self.task.limits.max_steps
+        return self.observe(images=images), self.t >= self.task.limits.max_steps
 
     def _is_presenting(self, name, insts):
         d, a, _ = self.receiver.presentation_errors(insts[name], self.lengths[name])
@@ -239,6 +244,18 @@ class ScrubEnv:
         for lo, hi, _ in self.layout.no_go():
             if predicates.in_box(tcp, lo, hi):
                 self.outcome["sterile_crossings"] += 1
+
+    def definite_failure(self):
+        """Cause code of a failure that can no longer be undone (abort the attempt early), else ""."""
+        s, o = self.success, self.outcome
+        if s.get("dropped") is False and o["dropped"]:
+            return "DROP"
+        if o["sterile_crossings"] > s.get("sterile_crossings_max", 10 ** 9):
+            return "STERILE_BREACH"
+        sep = (getattr(self, "ssm", None) or {}).get("min_separation_m")
+        if "no_person_contact" in s and sep is not None and sep <= 0.0:
+            return "PERSON_CONTACT"
+        return ""
 
     def observe(self, images=True):
         w = self.world
@@ -275,41 +292,41 @@ class ScrubEnv:
         o = dict(self.outcome)
         lay = self.layout
         p = self.params
-        if "no_person_contact" in self.task.success:
+        if "no_person_contact" in self.success:
             sep = (getattr(self, "ssm", None) or {}).get("min_separation_m")
             o["no_person_contact"] = sep is None or sep > 0.0
             o["min_person_separation_m"] = sep
-        if "instrument_in_slot" in self.task.success:
+        if "instrument_in_slot" in self.success:
             o["instrument_in_slot"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in p.get("return_set", [p["instrument"]]))
             o["receiver_released"] = self.receiver.held == ""
-        if "rack_complete" in self.task.success:
+        if "rack_complete" in self.success:
             o["rack_complete"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in p.get("return_set", []))
-        if "object_on_target" in self.task.success:
-            tol = float(self.task.success.get("target_tolerance_mm", 70))
+        if "object_on_target" in self.success:
+            tol = float(self.success.get("target_tolerance_mm", 70))
             o["object_on_target"] = predicates.on_region(insts[p["instrument"]], self.lengths[p["instrument"]],
                                                          p["target_point"], tol, lay.station_top()[2] + 0.012)
-        if "object_in_container" in self.task.success:
+        if "object_in_container" in self.success:
             sc = lay.cfg["station"]["variants"]["sharps_container"]
             top = lay.station_top()
             half = np.asarray(sc["outer"]) / 2
             o["object_in_container"] = predicates.in_container(insts[p["instrument"]], self.lengths[p["instrument"]], top, half,
                                                                top[2], top[2] + sc["height"])
             o["dropped_outside"] = not o["object_in_container"] and o["dropped"]
-        if "all_sorted" in self.task.success:
+        if "all_sorted" in self.success:
             ok = []
             for n in p["items"]:
                 c, cls = lay.basket(n)
                 half = np.asarray(lay.cfg["station"]["variants"]["cleaning_baskets"][cls]["size"]) / 2
                 ok.append(predicates.in_container(insts[n], self.lengths[n], c, half, c[2] - 0.01, c[2] + 0.08))
             o["all_sorted"] = all(ok)
-        if "all_requests_served" in self.task.success:
+        if "all_requests_served" in self.success:
             o["all_requests_served"] = self.outcome.get("served", 0) >= len(p["sequence"])
-        if "final_instrument_delivered" in self.task.success:
+        if "final_instrument_delivered" in self.success:
             o["final_instrument_delivered"] = self.outcome.get("delivered") == p["next_instrument"] and self.outcome.get("receiver_closed", False)
             o["first_instrument_in_slot"] = predicates.in_slot(insts[p["instrument"]], self.rest_T[p["instrument"]])
         if self.task.oracle in ("handover_sequence", "handover_interrupt"):
             o["requested"] = p.get("next_instrument", p.get("instrument"))
-        ok, checks = predicates.evaluate(self.task.success, o)
+        ok, checks = predicates.evaluate(self.success, o)
         o["checks"] = checks
         return ok, o
 

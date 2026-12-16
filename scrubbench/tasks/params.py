@@ -13,9 +13,9 @@ def _uniform_box(rng, box):
     return np.array([rng.uniform(lo, hi) for lo, hi in box])
 
 
-def sample_params(task, rng, layout):
+def sample_params(task, rng, layout, difficulty="standard"):
     r = task.randomisation or {}
-    pool = list(task.instruments)
+    pool = task.pool(difficulty)          # `standard` leaves out the task's excluded_pool
     p = {"instrument": str(rng.choice(pool))}
     if "receiver_offset_m" in r:
         p["receiver_offset"] = _uniform_box(rng, r["receiver_offset_m"])
@@ -33,6 +33,8 @@ def sample_params(task, rng, layout):
             a, b = b, a
         p["instrument"], p["distractor"] = a, b
         fmt = {"instrument": pretty(a), "distractor": pretty(b)}
+    if r.get("target_name"):
+        p["target_name"] = r["target_name"]
     o = task.oracle
     if o in ("take_back", "take_back_sharps"):             # the surgeon starts holding it out
         p["in_hand"] = [p["instrument"]]
@@ -72,6 +74,9 @@ def sample_params(task, rng, layout):
         k = int(rng.integers(r.get("n_items", [2, 3])[0], r.get("n_items", [2, 3])[1] + 1))
         p["items"] = [str(x) for x in rng.choice(pool, size=k, replace=False)]
         p["instrument"] = p["items"][0]
+        from scrubbench.tasks.subtasks import BASKETS
+
+        p["item_targets"] = {x: BASKETS.get(layout.cfg["basket_class"][x], "cleaning basket") for x in p["items"]}
     templates = task.instruction_templates
     tpl = templates[int(rng.integers(len(templates)))]
     try:

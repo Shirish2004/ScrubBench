@@ -14,6 +14,7 @@ class Motion:
         self.opening = float(opening)
         self.dt = 1.0 / hz
         self.lin_speed, self.ang_speed, self.joint_speed = lin_speed, ang_speed, joint_speed
+        self.speed_scale = 1.0       # < 1 on a retry: every move slower (less slip, more settling)
         self.checker = None          # oracles.collision.Checker: joint moves are planned around obstacles
         self.sync = None             # callable refreshing the checker (instrument poses, held object)
         self.log = None              # callable(event, detail)
@@ -71,7 +72,7 @@ class Motion:
             return
         dist = np.linalg.norm(T_goal[:3, 3] - T0[:3, 3])
         ang = np.linalg.norm(rot_log(T0[:3, :3].T @ T_goal[:3, :3]))
-        n = max(2, int(np.ceil(max(dist / (speed or self.lin_speed), ang / self.ang_speed) / self.dt)))
+        n = max(2, int(np.ceil(max(dist / ((speed or self.lin_speed) * self.speed_scale), ang / (self.ang_speed * self.speed_scale)) / self.dt)))
         for i in range(1, n + 1):
             if track and callable(target):
                 T_goal = target()
@@ -154,7 +155,7 @@ class Motion:
         spans = [np.max(np.abs(b - a)) for a, b in zip(path[:-1], path[1:])]
         total = max(sum(spans), 1e-6)
         for (a, b), span in zip(zip(path[:-1], path[1:]), spans):
-            dur = (duration * span / total) if duration else span / (speed or self.joint_speed)
+            dur = (duration * span / total) if duration else span / ((speed or self.joint_speed) * self.speed_scale)
             n = max(2, int(np.ceil(dur / self.dt)))
             for i in range(1, n + 1):
                 s = i / n
@@ -170,7 +171,7 @@ class Motion:
         q_goal = np.asarray(q_goal, float)
         path = self.joint_path(q_goal)
         for a, b in zip(path[:-1], path[1:]):
-            n = max(2, int(np.ceil((duration or np.max(np.abs(b - a)) / self.joint_speed) / self.dt)))
+            n = max(2, int(np.ceil((duration or np.max(np.abs(b - a)) / (self.joint_speed * self.speed_scale)) / self.dt)))
             for i in range(1, n + 1):
                 s = i / n
                 s = s * s * (3 - 2 * s)

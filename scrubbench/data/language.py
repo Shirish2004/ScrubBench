@@ -58,9 +58,11 @@ def plan(task, params=None):
 
 def subtask_segments(task, subtask_column, params=None):
     out = []
-    for sid, a, b in subtasks.segments(subtask_column):
+    segs = subtasks.segments(subtask_column)
+    per_step = subtasks.resolve([s[0] for s in segs], task.oracle, params or {})
+    for (sid, a, b), p in zip(segs, per_step):
         try:
-            text = subtasks.describe(sid, params or {})
+            text = subtasks.describe(sid, p)
         except Exception:
             text = ""
         out.append({"subtask": int(sid), "start": int(a), "end": int(b), "instruction": text})

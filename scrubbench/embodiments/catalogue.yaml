@@ -1,0 +1,87 @@
+# Every robot a task names, with or without a config in configs/. Read by `scrubbench docs` for the robot table
+# in docs/tasks.md. A robot is usable only once configs/<name>.yaml exists and `scrubbench check robot` is clean;
+# this file only describes it. `isaac:` assets resolve under $ISAAC_ASSET_ROOT/Isaac/ (see paths.isaac_assets).
+# role: primary | secondary | legacy | i4h (driven through i4h-workflows) | planned
+robots:
+  - name: piper
+    display: AgileX Piper (6-DoF arm, parallel gripper)
+    asset: robots/piper/piper_scrubbench.usda
+    licence: MIT
+    role: primary
+    tracks: [A, C]
+  - name: ridgeback_franka
+    display: Clearpath Ridgeback-Franka (holonomic base + Franka Panda)
+    asset: isaac:Robots/Clearpath/RidgebackFranka/ridgeback_franka.usd
+    licence: BSD-3-Clause
+    role: primary
+    tracks: [A, B, C]
+    dof: "12: virtual base x, y (prismatic) and yaw; panda_joint1-7; two prismatic fingers"
+    notes: >-
+      Joint layout read from the USD (articulation root /panda_mobile). The virtual base joints allow a
+      holonomic_velocity controller on joint velocity targets. Tabletop tasks run with the base parked.
+  - name: neo
+    display: 1X NEO (humanoid)
+    asset: isaac:Robots/1X/Neo/Neo.usd
+    licence: NVIDIA 3D Content Sharing Agreement with 1X (reference in place, never copy; check before publishing data or video)
+    role: primary
+    tracks: [D]
+    dof: "33 revolute: legs 2x7 (knee split upper/lower), spine 2, neck 3, arms 2x7 to the wrist; no finger joints"
+    notes: >-
+      Joint layout read from the USD (articulation root /neo_alpha1_5/link_pelvis). Without finger joints the hands
+      cannot pinch, so carries use grasp_mode support or assisted until Tier 3. No pretrained locomotion policy:
+      Tier 1 uses a kinematic base, Tier 2 trains one.
+  - name: scout_piper
+    display: AgileX Scout + Piper
+    licence: MIT
+    role: secondary
+    tracks: [B]
+  - name: g1
+    display: Unitree G1 (29 DoF, Dex3 hands)
+    asset: isaac:Robots/Unitree/G1/g1.usd
+    licence: BSD-3-Clause
+    role: legacy
+    tracks: [D, I]
+    notes: >-
+      Replaced by the NEO for ScrubBench's own tasks in suite v2; config and recorded episodes are kept, no new
+      tasks or data. The i4h workflows I-11..I-14 still drive their own G1.
+  - name: dual_piper
+    display: two AgileX Piper arms
+    licence: MIT
+    role: planned
+    tracks: [A, C]
+  - name: so_arm101
+    display: SO-ARM101
+    role: i4h
+    tracks: [C, I]
+  - name: dual_psm
+    display: dVRK, two PSMs
+    role: planned
+    tracks: [A]
+  - name: dvrk_psm
+    display: dVRK PSM
+    role: i4h
+    tracks: [C, I]
+  - name: star
+    display: STAR (i4h)
+    role: i4h
+    tracks: [I]
+  - name: virtual_grasper
+    display: virtual grasper (i4h)
+    role: i4h
+    tracks: [I]
+  - name: franka_us
+    display: Franka with ultrasound probe (i4h)
+    role: i4h
+    tracks: [I]
+  - name: catheter
+    display: catheter (i4h)
+    role: i4h
+    tracks: [I]
+  - name: franka_catheter
+    display: Franka catheter driver (i4h)
+    role: i4h
+    tracks: [I]
+  - name: h2
+    display: Unitree H2 with Sharpa Wave hands (i4h)
+    role: i4h
+    tracks: [I]

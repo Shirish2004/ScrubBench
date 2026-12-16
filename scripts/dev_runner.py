@@ -20,11 +20,12 @@ from scrubbench.log import log
 RELOAD = ["scrubbench.utils.se3", "scrubbench.embodiments.kinematics", "scrubbench.embodiments.spec",
           "scrubbench.embodiments.piper", "scrubbench.scenes.catalogue", "scrubbench.scenes.layout", "scrubbench.scenes.props",
           "scrubbench.humans.character", "scrubbench.humans.attire", "scrubbench.scenes.stage_builder", "scrubbench.sim.annotations", "scrubbench.sim.randomize", "scrubbench.embodiments.g1_arms", "scrubbench.metrics.telemetry",
-          "scrubbench.data.language", "scrubbench.data.episode",
+          "scrubbench.data.language", "scrubbench.data.episode", "scrubbench.data.debug_frames",
           "scrubbench.sim.world", "scrubbench.oracles.grasps", "scrubbench.oracles.collision", "scrubbench.oracles.motion", "scrubbench.humans.receiver",
-          "scrubbench.tasks.params", "scrubbench.tasks.predicates", "scrubbench.core.schema", "scrubbench.core.registry",
+          "scrubbench.tasks.subtasks", "scrubbench.tasks.params", "scrubbench.tasks.predicates", "scrubbench.core.schema",
+          "scrubbench.core.registry", "scrubbench.yield_stats",
           "scrubbench.env", "scrubbench.oracles.tasks", "scrubbench.collector",
-          "scrubbench.tasks.subtasks", "scrubbench.embodiments.humanoid", "scrubbench.sim.humanoid_world",
+          "scrubbench.embodiments.humanoid", "scrubbench.sim.humanoid_world",
           "scrubbench.humanoid_env"]
 jobs = paths.build_dir() / "dev" / "jobs"
 results = paths.build_dir() / "dev" / "results"
@@ -67,13 +68,21 @@ def run(job):
         world.randomizer = None
     env = mods["scrubbench.env"].ScrubEnv(app, task, cameras=jc, world=world)
     col = mods["scrubbench.collector"].Collector(env, cameras=jc, record=job.get("record", True),
-                                                 keep_failures=True, realtime=job.get("realtime", False),
+                                                 keep_failures=job.get("keep_failures", False),
+                                                 realtime=job.get("realtime", False),
+                                                 difficulty=job.get("difficulty", "standard"),
+                                                 yield_stats=job.get("yield_stats", True),
+                                                 debug_every=job.get("debug_every", 0),
                                                  versions={"scrubbench": __version__, "isaac_sim": isaac_version, "dev": True})
     out = []
     for i, seed in enumerate(job.get("seeds", [0])):
-        r = col.run_episode(seed, i, len(job.get("seeds", [0])))
-        out.append({"seed": seed, "ok": r["ok"], "error": r["error"], "steps": r["steps"], "path": str(r["path"]),
-                    "checks": {k: bool(v) for k, v in r["outcome"]["checks"].items()}})
+        r = col.run_until_accepted(seed, i, len(job.get("seeds", [0])), retries=int(job.get("retries", 0)))
+        out.append({"seed": seed, "ok": r["ok"], "error": r["error"], "cause": r["cause"], "steps": r["steps"],
+                    "path": str(r["path"]) if r["path"] else None, "wall_s": round(r["wall_s"], 1),
+                    "retries_used": r.get("retries_used", 0),
+                    "profile": r.get("profile"),
+                    "checks": {k: bool(v) for k, v in r["outcome"]["checks"].items()},
+                    "events": [list(map(str, e)) for e in r["events"]][-40:]})
     return out
 
 
@@ -111,7 +120,21 @@ while app.is_running():
         f.unlink()
         t0 = time.time()
         try:
-            res = {"job": job, "episodes": run(job)}
+            if job.get("cprofile"):                  # python profile of the whole job -> build/dev/profile.txt
+                import cProfile
+                import io
+                import pstats
+
+                pr = cProfile.Profile()
+                pr.enable()
+                eps = run(job)
+                pr.disable()
+                buf = io.StringIO()
+                pstats.Stats(pr, stream=buf).sort_stats("cumulative").print_stats(45)
+                (paths.build_dir() / "dev" / "profile.txt").write_text(buf.getvalue())
+                res = {"job": job, "episodes": eps}
+            else:
+                res = {"job": job, "episodes": run(job)}
         except Exception as exc:
             res = {"job": job, "exception": repr(exc), "traceback": traceback.format_exc()}
             log("fail", f"job {f.stem}: {exc!r}")

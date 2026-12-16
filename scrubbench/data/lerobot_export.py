@@ -33,7 +33,7 @@ def _policy_names(meta):
 def find_episodes(raw_root, tasks=None, modes=("scripted", "teleop"), only_success=True):
     out = []
     for task_dir in sorted(Path(raw_root).iterdir()):
-        if not task_dir.is_dir():
+        if not task_dir.is_dir() or task_dir.name.startswith("."):      # .staging holds unfinished episodes
             continue
         for mode in modes:
             for ep in sorted((task_dir / mode).glob("ep*")):

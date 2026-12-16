@@ -1,26 +1,32 @@
+# Track D: humanoid on the 1X NEO (isaac:Robots/1X/Neo/Neo.usd: 33 revolute joints, no finger joints; NVIDIA
+# 3D Content Sharing Agreement with 1X, referenced in place, never copied). The Unitree G1 and its episodes are
+# legacy. Tier 1: kinematic base + arm IK + support/assisted grasp; Tier 2: trained locomotion policy; Tier 3:
+# physical grasp. Episodes record locomotion (kinematic | policy) and grasp_mode (assisted | support | physical).
 tasks:
   - id: X-01
     name: wholebody_device_delivery
     track: D
     level: L2
-    scene: theatre_g1
-    layout: theatre_g1
-    status: ready
+    scene: theatre_neo
+    layout: theatre_neo
+    status: build                 # suite v2: rebuild on neo; the G1 episodes stay as legacy
     oracle: tray_fetch
     receiver: nurse
     route: {pick: back_table, via: [aisle], drop: tray_table}
-    summary: G1 carries a portable ultrasound unit from the back table to the side table beside the surgeon.
+    summary: The humanoid carries a portable ultrasound unit from the back table to the instrument side table beside the surgeon.
     description: >-
-      The surgeon asks for the point-of-care ultrasound. A Unitree G1 stands near the scrub area; the portable
-      ultrasound unit (3.5 kg, carry handle on each side) waits on the back table. The robot walks to the back
-      table, faces it, closes both hands on the side handles and lifts the unit level, carries it along the aisle
+      The surgeon asks for the point-of-care ultrasound. The humanoid (1X NEO; legacy episodes on the Unitree G1)
+      stands near the scrub area; the portable ultrasound unit (about 1.5 kg on the NEO, 3.5 kg in the G1 episodes;
+      the mass is stored in meta.json) waits on the back table. The robot walks to the back table, faces it, takes
+      the unit by its side handles or on both palms and forearms and lifts it level, carries it along the aisle
       keeping clear of the sterile field, turns to the side table next to the surgeon, sets it down level and steps
       back. It is done when the unit rests flat on the side table within 15 cm of its centre and the hands have let
       go.
-    embodiments: [g1]
+    embodiments: [neo, g1]
+    skills: [navigate, grasp_tray, carry_level, place_tray]
     robots:
-      g1: {status: ready, notes: kinematic base with scripted gait; arms by IK to the handles}
-      g1_revo2: {status: planned, needs: [Revo2 hand asset, balance policy]}
+      neo: {status: planned, needs: [neo embodiment config from the inspected USD, theatre_neo layout, Tier 1 kinematic base, arm IK to the handles, support or assisted grasp (no finger joints)]}
+      g1: {status: legacy, notes: recorded G1 episodes kept; kinematic base with scripted gait; not extended}
     instruction_templates:
       - "bring the ultrasound machine to the surgeon"
       - "carry the portable ultrasound to the side table"
@@ -28,6 +34,7 @@ tasks:
     success:
       tray_on_target_mm: 150
       tray_tilt_deg_max: 10
+    yield_target: 0.70            # first pass on neo, then 0.85
     limits: {max_steps: 1600, control_hz: 20}
     source: "WardZero G1; circulating staff duty - bringing equipment to the surgeon"
 
@@ -35,19 +42,20 @@ tasks:
     name: wholebody_device_handover
     track: D
     level: L2
-    scene: theatre_g1
-    layout: theatre_g1
+    scene: theatre_neo
+    layout: theatre_neo
     status: planned
     oracle: tray_handover
     receiver: nurse
     route: {pick: back_table, via: [aisle], handover_to: anaesthetist, handover_wp: anaesthetist}
-    summary: G1 brings the portable ultrasound unit to the anaesthetist and hands it over.
+    summary: The humanoid brings the portable ultrasound unit to the anaesthetist and hands it over.
     description: >-
-      The anaesthetist asks for the ultrasound for a nerve block. The G1 fetches the unit from the back table,
+      The anaesthetist asks for the ultrasound for a nerve block. The humanoid fetches the unit from the back table,
       walks round the foot of the operating table to the anaesthetist and holds it out at waist height; the
       anaesthetist takes it in both hands and only then does the robot let go and step back.
-    embodiments: [g1]
-    needs: [walking route round the operating table, anaesthetist turning to face the robot]
+    embodiments: [neo]
+    skills: [navigate, grasp_tray, carry_level, give_tray]
+    needs: [Tier 1 on neo, walking route round the operating table, anaesthetist turning to face the robot]
     instruction_templates:
       - "give the ultrasound to the anaesthetist"
     success:
@@ -59,10 +67,10 @@ tasks:
   - id: X-06
     name: wholebody_device_delivery_busy_theatre
     track: D
-    level: L3
-    scene: theatre_g1
-    layout: theatre_g1
-    status: ready
+    level: L2
+    scene: theatre_neo
+    layout: theatre_neo
+    status: build                 # suite v2: rebuild on neo; the G1 episodes stay as legacy
     oracle: tray_fetch
     receiver: nurse
     dynamic: true
@@ -70,13 +78,15 @@ tasks:
     route: {pick: back_table, via: [aisle], drop: tray_table}
     summary: X-01 while the circulating nurse keeps crossing the aisle the robot walks along.
     description: >-
-      The G1 carries the portable ultrasound unit from the back table to the side table beside the surgeon while
+      The humanoid carries the portable ultrasound unit from the back table to the side table beside the surgeon while
       the circulating nurse walks back and forth across its path. The robot gives way: it stops while a person is
       close in front of it and walks on once they have passed; people step round it. It succeeds when the unit is
       delivered level and the robot never touched anyone.
-    embodiments: [g1]
+    embodiments: [neo, g1]
+    skills: [navigate, grasp_tray, carry_level, place_tray]
     robots:
-      g1: {status: ready, notes: kinematic base with scripted gait; yields to walking staff}
+      neo: {status: planned, needs: [neo embodiment config from the inspected USD, theatre_neo layout, Tier 1 kinematic base, arm IK to the handles, support or assisted grasp (no finger joints)]}
+      g1: {status: legacy, notes: recorded G1 episodes kept; kinematic base with scripted gait; not extended}
     instruction_templates:
       - "bring the ultrasound machine to the surgeon"
       - "the doctor needs the ultrasound unit"
@@ -84,6 +94,7 @@ tasks:
       tray_on_target_mm: 150
       tray_tilt_deg_max: 10
       no_person_contact: true
+    yield_target: 0.70            # first pass on neo, then 0.85
     limits: {max_steps: 2200, control_hz: 20}
     source: "theatre staff traffic; mantf-g1-hospital people"
 
@@ -93,10 +104,11 @@ tasks:
     level: L3
     scene: wardzero_surgical_wing
     status: planned
-    summary: G1 opens a spring-loaded door while holding a tray.
-    embodiments: [g1_revo2]
+    summary: The humanoid opens a spring-loaded door, then carries the tray through.
+    skills: [navigate, open_door, carry_level]
+    embodiments: [neo]
     instruction_templates: ["take the tray through the theatre door"]
-    needs: [g1 whole-body embodiment]
+    needs: [Tier 2 NEO locomotion policy (walk 10 m and turn carrying 1.5 kg in >= 95% of 50 trials)]
     source: WardZero swinging doors
 
   - id: X-04
@@ -106,8 +118,64 @@ tasks:
     scene: wardzero_surgical_wing
     status: planned
     dynamic: true
-    summary: G1 pushes a case cart through a busy corridor.
-    embodiments: [g1_revo2]
+    people_moving: [circulating_nurse]
+    summary: The humanoid pushes a case cart through a busy corridor with both hands on the handle.
+    skills: [navigate, grasp_handle, push, yield]
+    embodiments: [neo]
     instruction_templates: ["push the cart to theatre"]
-    needs: [g1 whole-body embodiment, staff crowd controller]
+    needs: [Tier 2 NEO locomotion policy (walk 10 m and turn carrying 1.5 kg in >= 95% of 50 trials), staff crowd controller]
     source: mantf-g1-hospital people
+
+  - id: X-05
+    name: walk_to_station
+    track: D
+    level: L1
+    scene: theatre_neo
+    layout: theatre_neo
+    status: planned
+    oracle: walk_to_station
+    receiver: nurse
+    summary: The humanoid walks to a named station without carrying anything and stops on its standoff pose.
+    description: >-
+      The robot is sent to a named station (back table, instrument side table, anaesthesia machine). It plans on the
+      inflated occupancy map, follows the path with the base controller, gives way to anyone close in front of it,
+      and stops facing the station. It calibrates the base controller (arrival and heading error) before any carry
+      task is rebuilt on the NEO.
+    embodiments: [neo]
+    yield_target: 0.90
+    skills: [navigate]
+    instruction_templates:
+      - "go to the {station}"
+      - "walk over to the {station}"
+    success:
+      base_at_goal: true
+      no_person_contact: true
+    limits: {max_steps: 1200, control_hz: 20}
+    needs: [neo embodiment config, theatre_neo layout, Tier 1 kinematic base controller]
+    source: suite v2; base calibration for the humanoid
+
+  - id: X-07
+    name: physical_grasp_tray_carry
+    track: D
+    level: L2
+    scene: theatre_neo
+    layout: theatre_neo
+    status: planned
+    oracle: tray_fetch
+    receiver: nurse
+    route: {pick: back_table, via: [aisle], drop: tray_table}
+    summary: X-01 with a physical grasp - the tray is held by friction and force closure, with no attachment constraint.
+    description: >-
+      As X-01, but the tray is not attached to the hands. It is squeezed between both palms or carried on palms and
+      forearms, held only by contact friction, and must stay level and not slip during the walk and set-down.
+    embodiments: [neo]
+    yield_target: 0.70
+    skills: [navigate, grasp_tray, carry_level, place_tray]
+    instruction_templates:
+      - "carry the tray to the side table"
+    success:
+      tray_on_target_mm: 150
+      tray_tilt_deg_max: 10
+    limits: {max_steps: 1600, control_hz: 20}
+    needs: [Tier 3 physical grasp with a force-closure check, Tier 2 locomotion policy recommended]
+    source: suite v2; grasp_mode physical

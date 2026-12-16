@@ -30,7 +30,7 @@ p.add_argument("--timeout", type=float, default=3600)
 a = p.parse_args()
 
 if a.tasks == ["all-ready"]:
-    tasks = [t.id for t in registry.ready() if t.track in "HMTD"]
+    tasks = [t.id for t in registry.runnable() if t.track in "HMTD"]
 else:
     tasks = a.tasks
 

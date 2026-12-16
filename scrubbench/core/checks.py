@@ -15,8 +15,9 @@ SUCCESS_KEYS = {
     "dropped", "dropped_outside", "sterile_crossings_max", "target_tolerance_mm", "instrument_in_slot",
     "receiver_released", "rack_complete", "object_on_target", "object_in_container", "all_sorted",
     "all_requests_served", "final_instrument_delivered", "first_instrument_in_slot", "tray_on_target", "tray_level_deg_max", "tray_on_target_mm", "tray_tilt_deg_max",
-    "base_at_goal",
+    "base_at_goal", "no_person_contact",
 }
+I4H_SUCCESS_KEYS = {"i4h_success"}     # judged by the i4h workflow itself (scripts/i4h_episode.py)
 SCENE_KEYS = {"frame", "base_layout", "wardzero_layers", "theatre_bounds", "hide_props", "robot", "objects", "station",
               "basket_class", "sterile_no_go", "cameras", "receiver", "humans", "hide_objects", "extra_instruments",
               "equipment", "waypoints", "description", "carry_objects"}
@@ -141,10 +142,15 @@ def check_task(task_id):
 
     t = registry.get(task_id)
     errors, todo = [], []
-    if t.oracle and t.oracle not in ORACLES and t.oracle not in HUMANOID_ORACLES:
-        errors.append(f"oracle {t.oracle!r} is not in ORACLES (oracles/tasks.py); write a generator and register it")
+    i4h = bool(t.i4h) and t.oracle.startswith("i4h:")
+    if t.oracle and t.oracle not in ORACLES and t.oracle not in HUMANOID_ORACLES and not i4h:
+        (errors if t.runnable else todo).append(f"oracle {t.oracle!r} is not in ORACLES (oracles/tasks.py); write a generator and register it")
     for k in t.success:
-        if k not in SUCCESS_KEYS:
+        if i4h and k in I4H_SUCCESS_KEYS:
+            continue
+        if k not in SUCCESS_KEYS and not t.runnable:
+            todo.append(f"success key {k!r} needs a predicate in env.evaluate and tasks/predicates.evaluate")
+        elif k not in SUCCESS_KEYS:
             errors.append(f"success key {k!r} has no predicate; add it to env.evaluate and tasks/predicates.evaluate")
     layout = t.layout or "theatre_piper"
     if not (LAYOUTS / f"{layout}.yaml").exists():
@@ -152,7 +158,7 @@ def check_task(task_id):
     for r in t.embodiments:
         if r not in spec.names():
             todo.append(f"robot {r!r} has no embodiment config; `scrubbench new robot {r}`")
-    if t.status == "planned":
+    if t.status in ("planned", "build"):
         todo += [f"needs: {n}" for n in t.needs] or ["write an oracle and success predicates, then set status: ready"]
     if t.oracle and t.oracle not in __import__("scrubbench.tasks.subtasks", fromlist=["ORACLE_PHASES"]).ORACLE_PHASES \
             and not t.subtasks:
@@ -164,7 +170,7 @@ def check_task(task_id):
             known = set(Layout(layout).instruments())
             for n in t.instruments:
                 if n not in known:
-                    errors.append(f"instrument {n!r} is not in scene {layout}; add it under extra_instruments")
+                    (errors if t.runnable else todo).append(f"instrument {n!r} is not in scene {layout}; add it under extra_instruments")
         except FileNotFoundError as exc:
             todo.append(f"instrument check skipped: {exc}")
     return errors, todo

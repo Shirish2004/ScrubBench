@@ -28,7 +28,7 @@ Isaac Sim is not a pip dependency. ScrubBench uses an existing Isaac Sim 6.2 bui
 ## Tasks
 
 ```bash
-pixi run tasks            # all 34 tasks; ● ready, ○ planned
+pixi run tasks            # all 66 tasks; ● ready, ◐ ready-low-yield, ◇ build, ○ planned (catalogue: docs/tasks.md)
 pixi run tasks --ready
 ```
 
