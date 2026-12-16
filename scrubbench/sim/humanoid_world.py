@@ -51,6 +51,9 @@ class HumanoidWorld:
         x, y, yaw = self.layout.cfg["waypoints"].get("start", [*self.layout.cfg["robot"]["pos"][:2],
                                                               self.layout.cfg["robot"].get("yaw", 0.0)])
         self.base = KinematicBase(self.emb, self.joint_names, x, y, yaw, hz=control_hz)
+        from scrubbench.humans.walker import WalkerSet
+
+        self.walkers = WalkerSet(self.stage, self.layout.cfg.get("humans"), stage_builder.HUMANS_ROOT)
         self.carry_links = {l: RigidPrim(f"{self.robot_path}/{self.emb.link_path(l)}")
                             for l in self.emb.base.get("carry_links", [])}
         self.carry = {n: RigidPrim(f"{stage_builder.CARRY_ROOT}/{n}") for n in self.layout.cfg.get("carry_objects", {})}

@@ -100,6 +100,9 @@ def scene_world(layout, instruments_T, lengths, radii, people=None):
             if name == "instrument_table":
                 lo[2] = hi[2] - 0.03           # only the top slab: the robot works above it
             w.add_box(f"box:{name}", layout.object_T(name), lo, hi)
+    for lo, hi, name in (layout.no_go() if layout.cfg.get("sterile_no_go") else []):
+        # the sterile field over the patient: nothing of the robot or what it carries may enter it
+        w.add_box(f"box:sterile:{name}", np.eye(4), lo, hi)
     st = layout.cfg.get("station")
     if st:
         # the station between the robot and the table (Mayo tray / sharps bin / basket shelf on a stand): its stand
@@ -202,8 +205,9 @@ class Checker:
         n = self.robot.n_robot
         d, who = self.world.distances(P[:n], R[:n], ign)
         if len(P) > n:
+            # the held (sterile) instrument may go into the palm and over the sterile field; the robot may not
             hands = {k for k in self.world.capsules if k.endswith(":hand")}
-            hands |= {k for k in self.world.boxes if k.endswith(":hand")}
+            hands |= {k for k in self.world.boxes if k.endswith(":hand") or k.startswith("box:sterile:")}
             d2, who2 = self.world.distances(P[n:], R[n:], ign | hands)
             if d2 < d:
                 d, who = d2, who2

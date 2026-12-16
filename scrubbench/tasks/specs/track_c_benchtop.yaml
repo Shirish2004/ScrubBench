@@ -46,6 +46,34 @@ tasks:
     limits: {max_steps: 700, control_hz: 20}
     source: new container asset
 
+  - id: T-11
+    name: sharps_disposal_staff_passing
+    track: C
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: sharps
+    dynamic: true
+    people_moving: [circulating_nurse]
+    summary: Drop the scalpel tip-down into the sharps container while the circulating nurse walks past.
+    description: >-
+      As T-02, while the circulating nurse walks to the count board behind the instrument table and back out. The
+      robot stops whenever a person is within its protective separation and carries on once they have passed; the
+      sharp never comes near anyone.
+    embodiments: [piper]
+    instruments: [scalpel_handle]
+    instruction_templates:
+      - "dispose of the {instrument} in the sharps bin"
+    success:
+      object_in_container: true
+      dropped_outside: false
+      no_person_contact: true
+    safety:
+      tip_down_deg_max: 40
+      protective_separation_m: 0.12
+    limits: {max_steps: 1100, control_hz: 20}
+    source: "sharps safety with staff traffic"
+
   - id: T-03
     name: scissors_into_tray
     track: C

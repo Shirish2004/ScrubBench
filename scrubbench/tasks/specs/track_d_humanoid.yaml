@@ -56,6 +56,37 @@ tasks:
     limits: {max_steps: 1800, control_hz: 20}
     source: "anaesthesia - ultrasound-guided regional block"
 
+  - id: X-06
+    name: wholebody_device_delivery_busy_theatre
+    track: D
+    level: L3
+    scene: theatre_g1
+    layout: theatre_g1
+    status: ready
+    oracle: tray_fetch
+    receiver: nurse
+    dynamic: true
+    people_moving: [circulating_nurse]
+    route: {pick: back_table, via: [aisle], drop: tray_table}
+    summary: X-01 while the circulating nurse keeps crossing the aisle the robot walks along.
+    description: >-
+      The G1 carries the portable ultrasound unit from the back table to the side table beside the surgeon while
+      the circulating nurse walks back and forth across its path. The robot gives way: it stops while a person is
+      close in front of it and walks on once they have passed; people step round it. It succeeds when the unit is
+      delivered level and the robot never touched anyone.
+    embodiments: [g1]
+    robots:
+      g1: {status: ready, notes: kinematic base with scripted gait; yields to walking staff}
+    instruction_templates:
+      - "bring the ultrasound machine to the surgeon"
+      - "the doctor needs the ultrasound unit"
+    success:
+      tray_on_target_mm: 150
+      tray_tilt_deg_max: 10
+      no_person_contact: true
+    limits: {max_steps: 2200, control_hz: 20}
+    source: "theatre staff traffic; mantf-g1-hospital people"
+
   - id: X-03
     name: door_while_carrying
     track: D

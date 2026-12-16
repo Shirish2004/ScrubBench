@@ -319,3 +319,38 @@ tasks:
       sterile_crossings_max: 0
     limits: {max_steps: 1200, control_hz: 20}
     source: dev.md "assisting by providing anesthesia machine"
+
+  - id: H-14
+    name: handover_busy_theatre
+    track: A
+    level: L2
+    scene: theatre_piper
+    status: ready
+    oracle: handover
+    dynamic: true
+    people_moving: [circulating_nurse]
+    summary: Hand an instrument to the surgeon while the circulating nurse walks past behind the robot to the count board.
+    description: >-
+      A normal rack-to-hand handover in a working theatre. While the robot picks and presents the instrument, the
+      circulating nurse (not scrubbed) walks in from the door, past the scrub nurse, stops at the count board just
+      behind the instrument table and walks out again. The nurse steps round the robot; the robot monitors the
+      separation to every person and makes a protective stop whenever someone is within 12 cm of it, resuming when
+      they have passed. It succeeds only if the handover succeeds and the robot never touches anyone.
+    embodiments: [piper]
+    instruments: [scalpel_handle, angled_tweezers, scissors, needle_driver]
+    instruction_templates:
+      - "hand me the {instrument}"
+      - "{instrument}, please"
+    randomisation:
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+      no_person_contact: true
+    safety:
+      protective_separation_m: 0.12
+    limits: {max_steps: 1100, control_hz: 20}
+    source: "theatre staff traffic; ISO/TS 15066 speed and separation monitoring"

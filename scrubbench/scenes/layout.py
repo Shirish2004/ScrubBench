@@ -156,13 +156,17 @@ class Layout:
         return d / np.linalg.norm(d)
 
     def receiver_finger_dir(self):
-        """Direction from the handle to the working end of a presented instrument. With ``receive``: across the
-        palm from the little-finger side to the thumb side, i.e. toward the scrub nurse (the robot), so the
-        robot only ever works on its own side of the hand. Otherwise along the WardZero hand site."""
+        """Direction from the handle to the working end of a presented instrument. With ``receive``: diagonally
+        across the open palm, ``instrument_diag_deg`` from the surgeon's forward direction toward the scrub-nurse
+        (robot) side, the way instruments are slapped into the hand; the working end points forward, away from
+        the surgeon, and the robot works on its own side of the hand. Otherwise along the WardZero hand site."""
         fr = self._surgeon_frame()
-        if fr is not None and "receive" in self.cfg["humans"]["surgeon"]:
+        rc = self.cfg["humans"].get("surgeon", {}).get("receive")
+        if fr is not None and rc:
             _, fwd, right = fr
-            return right.copy()
+            a = np.radians(rc.get("instrument_diag_deg", 28.0))
+            f = np.cos(a) * fwd + np.sin(a) * right
+            return f / np.linalg.norm(f)
         f = self.object_T("surgeon")[:3, 0].copy()
         f[2] = 0.0
         return f / np.linalg.norm(f)

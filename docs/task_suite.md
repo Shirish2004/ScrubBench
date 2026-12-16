@@ -23,7 +23,7 @@ Status: **ready** = scripted oracle and success check, episodes recorded; **buil
 | H-11 | capped syringe from its holder → surgeon | equipment handover (dev.md) | ready |
 | H-12 | used syringe back, needle-first into the sharps bin | sharps safety | ready |
 | H-13 | syringe to the anaesthetist at the machine | anaesthesia assist (dev.md) | ready |
-| H-14 | handover while the circulating nurse walks behind the robot | shared space, moving people | build |
+| H-14 | handover while the circulating nurse walks behind the robot (protective stop when a person is within 12 cm) | shared space, moving people | ready |
 | H-06/H-10 | bimanual pass / reorient between two hands | needs a second arm | planned |
 
 ### A2. Table work
@@ -33,6 +33,7 @@ Status: **ready** = scripted oracle and success check, episodes recorded; **buil
 | T-02 | scalpel tip-down into the sharps container | ready |
 | T-03 | scissors from the rack onto the Mayo tray | ready |
 | T-08 | sort used instruments into sharp / blunt cleaning baskets | ready |
+| T-11 | scalpel into the sharps container while the circulating nurse walks past | ready |
 | M-05 | place on the Mayo tray without entering the sterile no-go volume | ready |
 | M-06 | count and reconcile: the surgeon hands back instruments, each back to its slot | ready |
 | T-04, T-06, T-07, T-09, T-10 | needle count board, trocar assembly, blade loading, count under a towel, peel-pack presentation | planned (assets) |
@@ -44,26 +45,24 @@ i4h-workflows and converted into ScrubBench episodes (`scripts/i4h_episode.py`).
 
 ## B. Humanoid (Unitree G1) in the theatre
 
-The G1 walks on a planned path around furniture and people, holds the tray by its handles with both hands
-(arm inverse kinematics to the handle tabs, not fixed poses), and keeps 0.35 m from every person.
+Kept small for now (manipulation is the focus). The G1 carries equipment to the doctor: a 3.5 kg portable
+ultrasound unit with a carry handle on each side, gripped with both hands by arm IK to the handles.
 
 | id | task | real-world role | status |
 |---|---|---|---|
-| X-01 | instrument tray: back table → instrument side table | setting up for the case | ready (grip and table clearance being rebuilt) |
-| X-02 | instrument tray → into the scrub nurse's hands | receiving the set | ready (grip being rebuilt) |
-| X-05 | used tray: side table → back table after the case | clearing for count / decontamination | ready (grip being rebuilt) |
-| X-06 | tray delivery through a busy theatre: circulating nurse and anaesthetist moving | navigation among people | build |
-| X-07 | scrub nurse hands the used tray to the G1, which takes it to the back table | person → robot handover | build |
-| X-08 | fetch a sterile supply pack from the shelf for the circulating nurse | restocking during a case | build |
+| X-01 | portable ultrasound unit: back table → side table beside the surgeon | bringing equipment the surgeon asks for | ready |
+| X-06 | X-01 while the circulating nurse keeps crossing the aisle; the robot gives way | navigation among people | ready |
+| X-02 | hand the ultrasound unit to the anaesthetist (nerve block) | equipment handover to a doctor | planned (route round the table) |
 | X-03, X-04 | door while carrying, case-cart push through a corridor | need the hospital-wing scene and a balance policy | planned |
 
 ## C. People in the theatre
 
 * **Surgeon**: receives instruments with a natural open-palm reach (forearm forward, palm up, slight
   supination); hands instruments back; may hesitate or drift (H-04, H-07).
-* **Scrub nurse**: takes and hands over trays (X-02, X-07).
-* **Circulating nurse**: walks between the door, the back table and the anaesthesia machine on timed routes,
-  with a walking animation (C-01). Robots must give way.
+* **Scrub nurse**: stands by the instrument table.
+* **Circulating nurse** (navy scrubs, not scrubbed in): walks a layout route with a procedural gait, pauses at
+  the count board, and steps round the robot (H-14, T-11, X-06). The Piper makes a protective stop when she is
+  within 12 cm; the G1 waits while she is close in front of it. See docs/metrics.md.
 * **Anaesthetist**: at the head of the table, steps to the machine and back.
 * **Patient**: supine, draped.
 

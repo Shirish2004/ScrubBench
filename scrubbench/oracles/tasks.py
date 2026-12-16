@@ -40,7 +40,8 @@ class Skills:
 
         insts = self.w.instruments_T()
         held = self.env.robot_holding(insts)
-        world = collision.scene_world(self.lay, insts, self.env.lengths, self.radii, self.lay.cfg.get("humans"))
+        people = self.w.people_now() if hasattr(self.w, "people_now") else self.lay.cfg.get("humans")
+        world = collision.scene_world(self.lay, insts, self.env.lengths, self.radii, people)
         arm = self.w.human_arm_segments("surgeon") if hasattr(self.w, "human_arm_segments") else None
         if arm:                                       # the receiving arm up to the wrist; the palm stays free
             sh, el, wr = arm                          # gown sleeves are loose: upper arm 85 mm, forearm 55 mm
@@ -74,8 +75,56 @@ class Skills:
         stroke = getattr(piper, "FINGER_STROKE", 0.035)
         return float(np.clip((I.thickness / 2 + 0.012) / stroke, 0.55, 1.0))
 
-    def rack_grasp(self, name, zg, opening):
-        """Side grasp of an upright instrument whose approach and final pose keep clear of the other instruments."""
+    def _present_check(self, name):
+        """For a handover: a function grasp -> best clearance (robot and held instrument vs. people, sterile
+        field) of presenting the instrument into the surgeon's receiving palm with that grasp. The hand is on the
+        field while the robot picks, so the check uses the receiving pose it will hold out."""
+        from scrubbench.humans.character import PALM_FROM_WRIST
+        from scrubbench.oracles import collision
+
+        palm = self.env.receiver.base_T[:3, 3].copy()
+        h = self.lay.receiver_hand_dir()
+        people = self.w.people_now() if hasattr(self.w, "people_now") else self.lay.cfg.get("humans")
+        world = collision.scene_world(self.lay, {}, {}, {}, people)
+        wrist = palm - PALM_FROM_WRIST * h
+        collision.hand_box(world, "person:surgeon:hand", wrist, palm)
+        # the forearm held out behind the hand (same radii as the live receiving-arm model in sync_collision)
+        elbow = wrist - 0.26 * h + np.array([0, 0, -0.06])
+        mid = (elbow + wrist) / 2
+        world.add_capsule("person:surgeon:forearm", elbow, mid, 0.055)
+        world.add_capsule("person:surgeon:wrist:hand", mid, wrist, 0.05)
+        ch = collision.Checker(self.robot_model, world, margin=self.checker.margin)
+        ch.min_held_z = None
+        f = self.lay.receiver_finger_dir()
+        I = self.lay.instrument(name)
+        L = self.env.lengths[name]
+        hf = min(self.env.receiver.cfg.handle_frac + 0.07, 0.95)
+        r = max(I.width, I.thickness) / 2 + 0.002
+        T = self.inst(name)
+
+        stats = {"best": -1.0, "who": "", "reachable": 0, "palm": np.round(palm, 3).tolist(), "h": np.round(h, 2).tolist()}
+
+        def check(G):
+            rel = np.linalg.inv(G) @ T
+            ch.held = (rel, L, r)
+            best = -1.0
+            for P in grasps.presentation_candidates(palm, f, L, hf, rel)[:14]:
+                q = self.m.solve(P, strict=False, wide=True)
+                if q is not None:
+                    stats["reachable"] += 1
+                    c, who = ch.clearance(q, opening=0.0)
+                    best = max(best, c)
+                    if c > stats["best"]:
+                        stats["best"], stats["who"] = c, who
+            return best
+        check.stats = stats
+        return check
+
+    def rack_grasp(self, name, zg, opening, present=False):
+        """Side grasp of an upright instrument whose approach and final pose keep clear of the other instruments.
+        With ``present``: also one that can later be handed into the surgeon's palm without the gripper touching
+        the hand (the grasp fixes where the gripper ends up relative to the palm)."""
+        pcheck = self._present_check(name) if present else None
         T = self.inst(name)
         self.target = name
         self.sync_collision()
@@ -107,6 +156,14 @@ class Skills:
                         qp = self.m.solve(grasps.offset(Gy, local=[0, 0, -d]), q0=q, strict=False)
                         c = min(c, ch.clearance(qp, opening=opening)[0] if qp is not None else -1.0)
                     score = c - 0.0004 * abs(dyaw) - 0.0003 * pitch
+                    if pcheck is not None:
+                        if c < -0.5:
+                            continue                   # its approach is not even reachable
+                        pc = pcheck(Gy)
+                        if pc <= self.checker.margin:
+                            continue                   # this grasp would put the gripper on the surgeon's hand
+                        c = min(c, pc)
+                        score = min(score, pc + 0.004)
                     if flat:
                         mis = np.degrees(np.arccos(np.clip(abs(Gy[:3, 1] @ thin), 0, 1)))
                         if mis > 12:
@@ -119,6 +176,11 @@ class Skills:
             if best is not None and best[2] > 0.012:
                 break
         if best is None:
+            if present:
+                st = pcheck.stats
+                raise PlanError(f"no rack grasp of the {name} lets it be handed over without touching anyone "
+                                f"(best {st['best'] * 1000:.0f} mm to {st['who']}, {st['reachable']} reachable, palm {st['palm']} "
+                                f"hand {st['h']})")
             return self.m.pick(grasps.side_grasp(T, zg, self.bp, pitch_deg=0))
         self.env.events.append((self.env.t, "grasp_choice", f"{name} pitch {best[3]:.0f} yaw {best[4]:+.0f} "
                                                               f"clearance {best[2] * 1000:.0f} mm"))
@@ -139,14 +201,14 @@ class Skills:
     def home(self):
         yield from self.m.move_q(self.w.home, settle=4)
 
-    def pick_from_rack(self, name, attempts=3, site=False):
+    def pick_from_rack(self, name, attempts=3, site=False, present=False):
         for k in range(attempts):
             self.phase(1)
             T = self.inst(name)
             z0 = T[2, 3]
             zg = (self.lay.instrument(name).grasp_site if site else self.zg(name)) + 0.006 * k
             o = self.approach_opening(name)
-            G = self.rack_grasp(name, zg, o)
+            G = self.rack_grasp(name, zg, o, present=present)
             # narrow the fingers only at the pre-grasp pose, clear of the rack: closing them while still next to
             # an instrument just put back would catch it (H-08)
             yield from self.m.move_j(grasps.offset(G, local=[0, 0, -0.09]))
@@ -235,7 +297,7 @@ class Skills:
                  tb * 0.05 + [0, 0, -0.02]]
         scored = []
         for ci, P in enumerate(cands):                 # fast pass: clearance of every reachable presentation
-            q = self.m.solve(P, strict=False)
+            q = self.m.solve(P, strict=False, wide=True)
             if q is not None:
                 scored.append((ch.clearance(q)[0] - 0.0002 * ci, ci, P, q))
         scored.sort(key=lambda x: -x[0])
@@ -251,9 +313,12 @@ class Skills:
                 if best is None or score > best[0]:
                     best = (score, P, np.asarray(b, float), c)
         if best is None:
-            P = self.m.pick(cands)
-            return P, tb * 0.08
+            raise PlanError(f"no reachable presentation of the {name} into the surgeon's palm")
         self.env.events.append((self.env.t, "presentation_choice", f"{name} clearance {best[3] * 1000:.0f} mm"))
+        if best[3] < 0:
+            # never push the gripper into the person: fail the episode instead (no robot-human contact, ever)
+            _, who = ch.clearance(self.m.solve(best[1], strict=False, wide=True))
+            raise PlanError(f"every presentation of the {name} touches {who} ({best[3] * 1000:.0f} mm)")
         return best[1], best[2]
 
     def reach(self, T):
@@ -402,9 +467,9 @@ class Skills:
         bdir = self._toward_base(np.asarray(opening_point))
         cands = []
         for tilt in (0.0, 6.0, 12.0, 18.0, 24.0, 30.0):
-            # upright: release a little above the opening; leaning: put the tip 1.5 cm inside it first so the
-            # instrument cannot tip over the rim when it is let go
-            h = height if tilt < 7 else -0.015
+            # put the tip 1.5 cm inside the opening before letting go, upright or leaning: released above it, a
+            # light instrument (syringe) is nudged by the opening fingers and can topple onto the lid (H-12)
+            h = -0.015
             for lean in (np.cross([0, 0, 1.0], bdir), bdir, -bdir):
                 for yaw in np.linspace(0, 2 * np.pi, 24, endpoint=False):
                     R = axis_angle(lean, np.radians(tilt)) @ axis_angle([0, 0, 1], yaw)
@@ -445,7 +510,7 @@ def handover(env):
                 yield cmd
 
         s.present = present_with_withdraw
-    yield from s.pick_from_rack(name)
+    yield from s.pick_from_rack(name, present=True)
     yield from s.present(name)
     yield from s.home()
 
@@ -457,7 +522,7 @@ def handover_sequence(env):
     for i, name in enumerate(seq):
         if i > 0:
             env.instruction = f"{env.params['instruction']} (now the {name.replace('_', ' ')})"
-        yield from s.pick_from_rack(name)
+        yield from s.pick_from_rack(name, present=True)
         yield from s.present(name)
         env.outcome["served"] += 1
         if i < len(seq) - 1:
@@ -475,7 +540,7 @@ def handover_interrupt(env):
     env.instruction = env.params["interrupt_instruction"]
     env.events.append((env.t, "request_changed", b))
     yield from s.return_to_slot(a)
-    yield from s.pick_from_rack(b)
+    yield from s.pick_from_rack(b, present=True)
     yield from s.present(b)
     yield from s.home()
 

@@ -38,6 +38,9 @@ ATTIRE = {
                     "cap": SURGICAL_GREEN, "mask": MASK_BLUE, "gloves": GLOVE, "hide": ["stethoscope", "idbadge"]},
     "anaesthetist": {"garments": {"labcoat": CEIL_BLUE, "scrubs": CEIL_BLUE, "sneakers": (170, 186, 200)},
                      "cap": CEIL_BLUE, "mask": MASK_BLUE, "gloves": GLOVE_BLUE, "hide": ["labcoat", "idbadge"]},
+    # not scrubbed in: navy scrubs, cap and mask, no sterile gown or gloves
+    "circulating_nurse": {"garments": {"labcoat": (38, 52, 92), "scrubs": (38, 52, 92), "sneakers": (200, 205, 210)},
+                          "cap": (38, 52, 92), "mask": MASK_BLUE, "hide": ["labcoat", "stethoscope", "idbadge"]},
     "patient": {"garments": {"shoes": (200, 210, 215), "": GOWN_BLUE},   # shoes -> grip socks
                 "hide": ["idbadge", "stethoscope", "glasses", "bag"]},
 }

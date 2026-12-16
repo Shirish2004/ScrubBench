@@ -25,7 +25,9 @@ def frame_from(obs, q_cmd, opening, env, instruction_id):
         "privileged.receiver_closure": priv["receiver_closure"],
         "privileged.robot_holding": np.int16(priv["robot_holding"]),
         "privileged.human_palm": priv["human_palm"],
+        "privileged.human_wrist": priv.get("human_wrist", np.full(3, np.nan, np.float32)),
         "privileged.robot_tcp": priv["robot_tcp"],
+        "privileged.people": priv.get("people", np.zeros((0, 3), np.float32)),
         "subtask": np.int16(env.subtask),
         "intervention": np.int8(env.intervention),
         "timestamp": np.float32(env.t / env.hz),
@@ -99,7 +101,9 @@ class Collector:
         q, opening = env.world.q_arm(), env.world.gripper_opening()
         t_wall = time.time()
         while True:
-            if gen is not None:
+            if gen is not None and getattr(env, "ssm_hold", False):
+                pass                                   # protective stop: the plan waits until the person has passed
+            elif gen is not None:
                 try:
                     q, opening = next(gen)
                 except StopIteration:
@@ -137,6 +141,8 @@ class Collector:
         ok = ok and error is None
         self.stats["ok" if ok else "fail"] += 1
         metrics = {k: v for k, v in outcome.items() if k != "checks"}
+        if getattr(env, "ssm", None) and getattr(env, "people_moving", None):
+            metrics["separation_monitoring"] = dict(env.ssm)
         log("done" if ok else "fail", f"{task.id} ep {i}: {'success' if ok else 'failure'} {outcome['checks']} "
             f"{'' if error is None else error} ({env.t} steps)")
         path = None
@@ -144,6 +150,9 @@ class Collector:
             if ok or self.keep_failures:
                 rec.extra["instructions"] = instructions
                 rec.extra["error"] = error
+                ws = getattr(env.world, "walkers", None)
+                rec.extra["walker_roles"] = list(ws.roles) if ws else []
+                rec.extra["people_moving"] = list(getattr(env, "people_moving", []) or [])
                 path = rec.save(ok, metrics, env.events, self.versions)
                 log("done", f"saved {path}")
             else:

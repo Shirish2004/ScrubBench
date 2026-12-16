@@ -64,6 +64,18 @@ humans:
     pos: [25.05, -17.15, 0.0]
     heading_deg: 0
     pose: idle
+  circulating_nurse:                # crosses the aisle to the side table and back (tasks with people_moving)
+    character: original_female_adult_medical_01/female_adult_medical_01.usd
+    attire: circulating_nurse
+    pos: [27.40, -17.75, 0.0]
+    heading_deg: 180
+    pose: idle
+    walk:
+      route: [[27.40, -17.75], [25.55, -17.80]]
+      pauses: {1: 2.0}
+      speed: 1.0
+      loop: true
+      start_delay_s: 3.0
   anaesthetist:
     character: M_Medical_01/M_Medical_01.usd
     attire: anaesthetist

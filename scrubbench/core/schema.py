@@ -41,6 +41,7 @@ class TaskSpec:
     robots: dict = field(default_factory=dict)
     route: dict = field(default_factory=dict)     # humanoid carry tasks: {pick, via, drop | handover_to}
     i4h: dict = field(default_factory=dict)       # track I: {workflow, mode, specialty} run through i4h-workflows
+    people_moving: list = field(default_factory=list)   # roles that walk their layout route during the episode
 
     def __post_init__(self):
         if isinstance(self.limits, dict):

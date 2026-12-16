@@ -83,7 +83,19 @@ def write_mp4(frames, path, fps=30):
     proc.wait()
 
 
-import h5py  # noqa: E402  (after the run, so a missing h5py does not block recording)
+try:
+    import h5py  # noqa: E402  (after the run, so a missing h5py does not block recording)
+except ImportError:
+    # h5py lives in the i4h arena venv: convert there (same script, --convert-only)
+    arena = paths.ROOT / "third_party" / "i4h-workflows" / "arena" / ".venv" / "bin" / "python"
+    if not arena.exists() or os.environ.get("SCRUBBENCH_I4H_REEXEC"):
+        raise
+    env = {**os.environ, "PYTHONPATH": str(paths.ROOT) + os.pathsep + os.environ.get("PYTHONPATH", ""),
+           "SCRUBBENCH_I4H_REEXEC": "1"}
+    argv = [str(arena), str(Path(__file__).resolve()), a.task, "--seed", str(a.seed), "--convert-only", str(h5)]
+    if a.mode:
+        argv += ["--mode", a.mode]
+    sys.exit(subprocess.call(argv, env=env))
 
 meta = {"task": task.id, "name": task.name, "workflow": wf, "mode": mode, "seed": a.seed,
         "instruction": task.instruction_templates[0], "description": task.description or task.summary,
@@ -121,7 +133,15 @@ with h5py.File(h5, "r") as f:
         g.visititems(visit)
         np.savez_compressed(out / f"{name}__lowdim.npz", **lowdim)
         meta["episodes"].append(ep)
-meta["success"] = bool(meta["episodes"]) and all(e["success"] for e in meta["episodes"] if e["success"] is not None)
+# i4h demo (rule-based) runs of some scenes are not scored by the scene's success term: say so, not "failed"
+log = Path(h5).parent / "run.log"
+unscored = log.exists() and "not scored by the scene's success term" in log.read_text(errors="ignore")
+if unscored:
+    for e in meta["episodes"]:
+        e["success"], e["scored"] = None, False
+meta["scored"] = not unscored
+scored = [e["success"] for e in meta["episodes"] if e["success"] is not None]
+meta["success"] = (bool(scored) and all(scored)) if scored else None
 (out / "meta.json").write_text(json.dumps(meta, indent=2))
 for e in meta["episodes"]:
     print(f"{task.id} {e['name']}: success={e['success']} steps={e['steps']} cameras={e['cameras']}")

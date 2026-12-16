@@ -37,6 +37,7 @@ class SimWorld:
         SimulationManager.setup_simulation(dt=1.0 / physics_hz)
         self._add_wrist_camera()
         self._add_human_rigs()
+        self._add_walkers()
         app_utils.play()
         app.update()
         self.robot_path = stage_builder.robot_prim(self.emb.name)
@@ -111,6 +112,19 @@ class SimWorld:
                     self.human_palm_drop = float(h.get("palm_below_handle", 0.016))
         finally:
             self.stage.SetEditTarget(layer)
+
+    def _add_walkers(self):
+        """People with a ``walk:`` route (circulating nurse ...): they walk it when a task makes them move."""
+        from scrubbench.humans.walker import WalkerSet
+
+        self.walkers = WalkerSet(self.stage, self.layout.cfg.get("humans"), stage_builder.HUMANS_ROOT)
+
+    def people_now(self):
+        """Layout ``humans`` with the walkers at their current positions (for collision worlds)."""
+        ppl = dict(self.layout.cfg.get("humans") or {})
+        if getattr(self, "walkers", None):
+            ppl.update(self.walkers.people_cfg())
+        return ppl
 
     def human_field_palm(self, role="surgeon", side="right"):
         """Palm of the person's hand in their resting pose (e.g. hands on the operative field)."""

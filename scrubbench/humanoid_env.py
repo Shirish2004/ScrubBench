@@ -57,6 +57,11 @@ class HumanoidEnv:
         x, y = x + rng.uniform(-0.15, 0.15), y + rng.uniform(-0.15, 0.15)
         self.w.reset_base(x, y, yaw + rng.uniform(-0.4, 0.4))
         self.w.unpin()
+        self.people_moving = list(self.task.people_moving or [])
+        if getattr(self.w, "walkers", None):
+            self.w.walkers.reset(self.people_moving, np.random.default_rng([seed, 11]))
+        self.separation = {"min_m": None, "yield_steps": 0, "yields": 0}
+        self.yielding = False
         self.handover_to = self.route.get("handover_to")
         if self.handover_to:
             self.w.human_rest(self.handover_to)
@@ -103,8 +108,44 @@ class HumanoidEnv:
         return {"state": np.concatenate([self.w.q(), self.w.base_pose()]).astype(np.float32),
                 "images": self.w.images(), "annotations": self.w.annotations()}
 
+    ROBOT_R = 0.30          # G1 body footprint radius (arms and carried object included)
+    YIELD_GAP = 0.45        # the robot stops while a person is this close (body gap) ahead of it
+
+    def _people(self):
+        """Walkers react to the robot; the robot gives way to anyone close in front of it. Returns True to wait."""
+        ws = getattr(self.w, "walkers", None)
+        if not ws or not ws.active:
+            return False
+        from scrubbench.humans.walker import BODY_R
+
+        b = self.w.base
+        h = np.array([math.cos(b.yaw), math.sin(b.yaw)])
+        ahead = np.array([b.x, b.y]) + 0.30 * h               # the carried object / reaching arms
+        ws.step(1.0 / self.w.base.hz, [(b.x, b.y, self.ROBOT_R), (ahead[0], ahead[1], 0.22)])
+        wait = False
+        for x, y, _ in ws.states().values():
+            rel = np.array([x, y]) - np.array([b.x, b.y])
+            gap = float(np.linalg.norm(rel)) - self.ROBOT_R - BODY_R
+            gap2 = float(np.linalg.norm(np.array([x, y]) - ahead)) - 0.22 - BODY_R
+            g = min(gap, gap2)
+            s = self.separation
+            s["min_m"] = g if s["min_m"] is None else min(s["min_m"], g)
+            moving = abs(b.v) > 0.02 or abs(b.w) > 0.05 or b.goal is not None
+            if moving and g < self.YIELD_GAP and rel @ h > -0.1:
+                wait = True
+        if wait and not self.yielding:
+            self.separation["yields"] += 1
+            self.events.append({"t": self.t, "event": "yield_to_person"})
+        self.yielding = wait
+        if wait:
+            self.separation["yield_steps"] += 1
+        return wait
+
     def step(self):
-        self.w.base.step()
+        if not self._people():
+            self.w.base.step()
+        else:
+            self.w.base.v = self.w.base.w = 0.0                 # stand still and let them pass
         q = self.w.step()
         self.t += 1
         return q, self.t >= self.max_steps
@@ -307,6 +348,15 @@ class HumanoidEnv:
 
     # ---- success ------------------------------------------------------------------------------
     def evaluate(self):
+        ok, out = self._evaluate()
+        if self.people_moving:
+            sep = self.separation["min_m"]
+            out["checks"]["no_person_contact"] = sep is None or sep > 0.0
+            out["separation"] = dict(self.separation)
+            ok = ok and out["checks"]["no_person_contact"]
+        return ok, out
+
+    def _evaluate(self):
         T = self.w.object_T(self.tray)
         succ = self.task.success
         tilt = math.degrees(math.acos(np.clip(T[2, 2], -1, 1)))

@@ -77,13 +77,24 @@ humans:
     wrist_offset: [0.06, 0.0, 0.0]
     # receiving palm in the surgeon's frame: 0.24 m forward, 0.33 m to the right, 1.06 m up (elbow bent ~100 deg,
     # forearm forward, palm up). The hand stays on the field until the robot is on its way, then reaches out.
-    receive: {forward: 0.24, right: 0.33, height: 1.06, outward_deg: 15.0}
+    receive: {forward: 0.24, right: 0.33, height: 1.06, outward_deg: -45.0, instrument_diag_deg: 34.0}   # palm up, fingers turned in, instrument across them (the pose of ep00028, approved)
   scrub_nurse:
     character: F_Medical_01/F_Medical_01.usd
     attire: scrub_nurse
     pos: [24.55, -17.55, 0.0]
     heading_deg: -120
     pose: idle
+  circulating_nurse:                # walks in from the door to the count board and out again (tasks with people_moving)
+    character: original_female_adult_medical_01/female_adult_medical_01.usd
+    attire: circulating_nurse
+    pos: [26.60, -16.80, 0.0]
+    heading_deg: 180
+    pose: idle
+    walk:
+      route: [[26.60, -16.80], [25.20, -17.00], [24.95, -18.20], [24.50, -18.90], [25.30, -19.90], [26.60, -19.90]]
+      pauses: {3: 2.5}               # at the count board behind the instrument table
+      speed: 1.0
+      loop: true
   anaesthetist:
     character: M_Medical_01/M_Medical_01.usd
     attire: anaesthetist

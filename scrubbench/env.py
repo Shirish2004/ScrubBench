@@ -48,6 +48,12 @@ class ScrubEnv:
         self.intervention = False
         w = self.world
         self.domain_randomization = w.randomize(np.random.default_rng([seed, 7]))
+        self.people_moving = list(getattr(self, "force_people_moving", None) or self.params.get("people_moving")
+                                  or self.task.people_moving)
+        if getattr(w, "walkers", None):
+            w.walkers.reset(self.people_moving, np.random.default_rng([seed, 11]))
+        self.ssm_hold = False
+        self.ssm = {"stop_steps": 0, "min_separation_m": None, "stops": 0}
         for n in w.names:
             w.set_instrument_pose(n, self.rest_T[n])
         w.reset_robot(w.home, 1.0)
@@ -131,8 +137,52 @@ class ScrubEnv:
         self.world.set_human_reach(self.receiver.hand_T()[:3, 3], None, self.receiver.closure,
                                    extend=self.receiver.extend if self.receiver.field_p is not None else 1.0)
 
+    # ---- people walking past: they step round the robot; the robot monitors separation and stops ------------
+    SSM_STOP_M = 0.12            # protective separation (robot surface to body surface incl. gown)
+
+    def _ssm_model(self):
+        if not hasattr(self, "_ssm_rm"):
+            from scrubbench.embodiments import piper
+            from scrubbench.oracles import collision
+
+            self._ssm_rm = collision.RobotModel(self.world.kin, self.world.base_T, piper.FINGER_STROKE)
+        return self._ssm_rm
+
+    def _people_step(self):
+        """Move the walkers (reacting to where the arm is) and return the robot-to-person separation (m)."""
+        w = self.world
+        ws = getattr(w, "walkers", None)
+        if not ws or not ws.active:
+            return None
+        P, R = self._ssm_model().spheres(w.q_arm(), 1.0, None)
+        keep = (P[:, 2] > 0.05) & (P[:, 2] < 1.9)
+        obst = [(p[0], p[1], r + 0.03) for p, r in zip(P[keep][::3], R[keep][::3])]
+        b = w.base_T[:3, 3]
+        obst.append((b[0], b[1], 0.20))                      # the arm's pedestal
+        ws.step(1.0 / self.hz, obst)
+        sep = np.inf
+        for a, c, r in ws.capsules().values():
+            ab = c - a
+            s = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+            d = np.linalg.norm(P - (a + s[:, None] * ab), axis=1) - R - r
+            sep = min(sep, float(d.min()))
+        return sep
+
     def step(self, q_arm, opening):
         w = self.world
+        sep = self._people_step()
+        if sep is not None:
+            self.ssm["min_separation_m"] = sep if self.ssm["min_separation_m"] is None else min(self.ssm["min_separation_m"], sep)
+            hold = sep < self.SSM_STOP_M
+            if hold and not self.ssm_hold:
+                self.ssm["stops"] += 1
+                self.events.append((self.t, "ssm_stop", f"person within {sep * 1000:.0f} mm"))
+            if not hold and self.ssm_hold:
+                self.events.append((self.t, "ssm_resume", f"{sep * 1000:.0f} mm"))
+            self.ssm_hold = hold
+            if hold:                                          # protective stop: hold where the arm is
+                self.ssm["stop_steps"] += 1
+                q_arm = w.q_arm()
         w.set_targets(q_arm, opening)
         insts = w.instruments_T()
         holding = self.robot_holding(insts)
@@ -213,7 +263,11 @@ class ScrubEnv:
             "receiver_closure": np.float32(self.receiver.closure),
             "robot_holding": self.world.names.index(self.holding_prev) if self.holding_prev else -1,
             "human_palm": np.asarray(self.world.human_palms().get("surgeon", np.full(3, np.nan)), np.float32),
+            "human_wrist": np.asarray((self.world.human_arm_segments("surgeon") or [None, None, np.full(3, np.nan)])[2]
+                                      if hasattr(self.world, "human_arm_segments") else np.full(3, np.nan), np.float32),
             "robot_tcp": pose7(self.world.tcp_T()),
+            "people": np.asarray([v for v in self.world.walkers.states().values()], np.float32).reshape(-1, 3)
+            if getattr(self.world, "walkers", None) else np.zeros((0, 3), np.float32),
         }
 
     def evaluate(self):
@@ -221,6 +275,10 @@ class ScrubEnv:
         o = dict(self.outcome)
         lay = self.layout
         p = self.params
+        if "no_person_contact" in self.task.success:
+            sep = (getattr(self, "ssm", None) or {}).get("min_separation_m")
+            o["no_person_contact"] = sep is None or sep > 0.0
+            o["min_person_separation_m"] = sep
         if "instrument_in_slot" in self.task.success:
             o["instrument_in_slot"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in p.get("return_set", [p["instrument"]]))
             o["receiver_released"] = self.receiver.held == ""

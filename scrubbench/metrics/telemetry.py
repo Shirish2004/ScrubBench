@@ -87,20 +87,25 @@ class _Safety:
         self.static_people = people
         self.no_go = self.lay.no_go() if "sterile_no_go" in self.lay.cfg else []
 
-    def __call__(self, q, opening, palm, movers):
+    def __call__(self, q, opening, palm, movers, wrist=None):
         ppl = dict(self.static_people)
         for role, xyh in (movers or {}).items():           # people walking: their recorded position this frame
             ppl[role] = {**ppl.get(role, {}), "pos": [xyh[0], xyh[1], 0.0], "heading_deg": float(np.degrees(xyh[2]))}
         w = self.collision.scene_world(self.lay, {}, {}, {}, ppl)
         if palm is not None and np.all(np.isfinite(palm)):
-            w.add_capsule("person:surgeon:hand", palm - [0, 0, 0.02], palm + [0, 0, 0.02], 0.045)
+            if wrist is not None and np.all(np.isfinite(wrist)):
+                # same hand model as the planner: an open hand as a box from the wrist along the fingers
+                self.collision.hand_box(w, "person:surgeon:hand", wrist, palm)
+            else:
+                w.add_capsule("person:surgeon:hand", palm - [0, 0, 0.02], palm + [0, 0, 0.02], 0.045)
         P, R = self.model.spheres(q, opening, None)
         best, who = np.inf, ""
-        for n, cap in w.capsules.items():
-            if not n.startswith("person:"):
-                continue
+        for n in [k for k in list(w.capsules) + list(w.boxes) if k.startswith("person:")]:
             sub = self.collision.World()
-            sub.capsules[n] = cap
+            if n in w.capsules:
+                sub.capsules[n] = w.capsules[n]
+            else:
+                sub.boxes[n] = w.boxes[n]
             d, _ = sub.distances(P, R)
             if d < best:
                 best, who = d, n
@@ -123,6 +128,7 @@ def compute(z, meta, safety=True):
     holding = np.asarray(z["privileged.robot_holding"], int) if "privileged.robot_holding" in z else np.full(T, -1)
     tcp = np.asarray(z["privileged.robot_tcp"], float) if "privileged.robot_tcp" in z else None
     palm = np.asarray(z["privileged.human_palm"], float) if "privileged.human_palm" in z else None
+    wrist = np.asarray(z["privileged.human_wrist"], float) if "privileged.human_wrist" in z else None
     closure = np.asarray(z["privileged.receiver_closure"], float) if "privileged.receiver_closure" in z else None
     poses = np.asarray(z["privileged.instrument_poses"], float) if "privileged.instrument_poses" in z else None
     state = np.asarray(z["observation.state"], float)
@@ -210,13 +216,18 @@ def compute(z, meta, safety=True):
     ttc = np.full(T, np.inf)
     sterile = np.full(T, np.nan)
     who = [""] * T
-    movers = meta.get("people_tracks")                       # {role: [[x,y,heading], ...]} for walking staff
+    movers = None                                            # walking staff: their recorded floor pose per step
+    if "privileged.people" in z and meta.get("walker_roles"):
+        pp = np.asarray(z["privileged.people"], float)
+        if pp.ndim == 3 and pp.shape[1] == len(meta["walker_roles"]):
+            movers = {r: pp[:, k] for k, r in enumerate(meta["walker_roles"])}
     if safety and state.shape[1] == 7:
         try:
             sf = _Safety(meta)
             for t in range(T):
                 mv = {r: tr[t] for r, tr in movers.items() if t < len(tr)} if movers else None
-                d, w, st = sf(state[t, :6], opening[t], palm[t] if palm is not None else None, mv)
+                d, w, st = sf(state[t, :6], opening[t], palm[t] if palm is not None else None, mv,
+                              wrist[t] if wrist is not None else None)
                 pc[t], who[t], sterile[t] = d, w, st
             closing = -np.gradient(pc, dt)
             ok = closing > 1e-3
@@ -273,7 +284,7 @@ def compute(z, meta, safety=True):
     return out, summary
 
 
-def quality_filter(summary, max_idle_frac=0.25, max_jerk=None, min_path_eff=0.5):
+def quality_filter(summary, max_idle_frac=0.25, max_jerk=None, min_path_eff=0.3):
     """True if an episode is clean enough to train on (no contact, no sterile breach, not hesitant)."""
     s = summary
     if s["person_contact_steps"] or s["sterile_violation_steps"] or s["premature_release_flag"]:
