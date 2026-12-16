@@ -107,6 +107,19 @@ class Layout:
         off = self.cfg["station"]["variants"]["mayo_tray"]["regions"][side]
         return self.station_top() + np.array([off[0], off[1], 0.0])
 
+    @property
+    def variant(self):
+        """Station variant built on the stand: the part of the station name before '+' (mayo_tray+pool -> mayo_tray)."""
+        return (self.station or "mayo_tray").split("+")[0]
+
+    def container(self):
+        """(centre at the stand top, half size xy, height, opening point) of the station's open container
+        (sharps container or basin)."""
+        v = self.variant if self.variant in ("sharps_container", "basin") else "sharps_container"
+        c = self.cfg["station"]["variants"][v]
+        top = self.station_top()
+        return top, np.asarray(c["outer"], float) / 2, float(c["height"]), top + np.array([0.0, 0.0, c["height"]])
+
     def sharps_opening(self):
         sc = self.cfg["station"]["variants"]["sharps_container"]
         return self.station_top() + np.array([0.0, 0.0, sc["height"]])

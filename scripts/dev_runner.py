@@ -8,6 +8,7 @@ from pathlib import Path
 p = argparse.ArgumentParser(description="Keep Isaac Sim running and execute episode jobs with hot-reloaded task code")
 p.add_argument("--gui", action="store_true")
 p.add_argument("--cameras", default="scene,wrist,overview")
+p.add_argument("--queue", default="", help="job queue name: several runners can work side by side")
 a, _ = p.parse_known_args()
 
 from scrubbench.sim.app import launch
@@ -27,7 +28,7 @@ RELOAD = ["scrubbench.utils.se3", "scrubbench.embodiments.kinematics", "scrubben
           "scrubbench.env", "scrubbench.oracles.tasks", "scrubbench.collector",
           "scrubbench.embodiments.humanoid", "scrubbench.sim.humanoid_world",
           "scrubbench.humanoid_env"]
-jobs = paths.build_dir() / "dev" / "jobs"
+jobs = paths.build_dir() / "dev" / ("jobs" if not a.queue else f"jobs_{a.queue}")
 results = paths.build_dir() / "dev" / "results"
 jobs.mkdir(parents=True, exist_ok=True)
 results.mkdir(parents=True, exist_ok=True)

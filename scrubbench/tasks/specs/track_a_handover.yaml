@@ -400,7 +400,7 @@ tasks:
       released_after_receiver_closed: true
       dropped: false
     limits: {max_steps: 700, control_hz: 20}
-    needs: [instrument attribute list in scenes/catalogue.py (shape, length, teeth, ratchet, use), attribute-phrase templates with a check that exactly one rack instrument matches]
+    # descriptions per instrument: tasks/params.py ATTRIBUTES (each phrase fits one rack instrument)
     source: suite v2; language grounding by attributes
 
   - id: H-16
@@ -410,11 +410,11 @@ tasks:
     scene: theatre_piper
     status: planned
     oracle: handover
-    summary: Hand over to a receiver who differs from the default right hand, palm up (left hand, pronated palm, opposite side of the table).
+    summary: Hand over into a receiving hand whose posture changes per episode (higher palm, hand held closer, fingers turned further in).
     description: >-
-      Each episode draws one receiver preset: the surgeon's left hand, the right hand with the palm turned slightly
-      down (pronated), or the surgeon standing on the opposite side of the operating table. The robot presents the
-      handle into that palm with the working end pointing away and releases only after the hand closes.
+      Each episode draws one receiving posture of the surgeon's right hand: the usual one, the palm held higher,
+      the hand held closer to the body, or the fingers turned further in. The robot presents the handle into that
+      palm with the working end pointing away and releases only after the hand closes.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -422,7 +422,7 @@ tasks:
       - "{instrument}, left hand"
       - "{instrument}, over here"
     randomisation:
-      receiver_preset: [left_hand, pronated_palm, opposite_side]
+      receiver_preset: [standard, high_palm, close_in, turned_in]
       receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
     success:
       correct_instrument: true
@@ -431,7 +431,8 @@ tasks:
       released_after_receiver_closed: true
       dropped: false
     limits: {max_steps: 800, control_hz: 20}
-    needs: [receiver_presets in the theatre_piper layout, every preset reachable in scrubbench check scene]
+    # presets: tasks/params.py RECEIVER_PRESETS. The left hand and the far side of the table are out of the
+    # Piper's reach from its pedestal, so the presets vary the right hand's height, distance and turn.
     source: suite v2; receiver variability
 
   - id: H-17
@@ -458,7 +459,9 @@ tasks:
       released_after_receiver_closed: true
       dropped: false
     limits: {max_steps: 800, control_hz: 20}
-    needs: [catalogue labels and rack slots for the three instruments, grasp width checked against the Piper opening]
+    randomisation:
+      station: mayo_tray+pool       # the three instruments stand in cups in the front row of the instrument table
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
     source: suite v2; WardZero instrument catalogue
 
   - id: H-19
@@ -468,12 +471,12 @@ tasks:
     scene: theatre_piper
     status: planned
     oracle: handover
-    receiver: sonographer
-    summary: Hand the ultrasound probe to the sonographer, cable trailing away, and release only after the grip.
+    receiver: surgeon
+    summary: Hand the ultrasound probe to the surgeon for intra-operative ultrasound, cable end first, and release only after the grip.
     description: >-
-      The sonographer asks for the probe. The robot lifts it from its holder, carries it with the cable trailing
-      away from the patient and presents the probe body into the sonographer's open hand, transducer face down. It
-      lets go only after the hand has closed.
+      The surgeon asks for the ultrasound probe to scan the field. The robot lifts the probe out of its cup on the
+      instrument table, carries it over and presents the cable end into the surgeon's open palm with the transducer
+      face pointing away, and lets go only after the hand has closed.
     embodiments: [piper]
     instruments: [ultrasound_probe]
     instruction_templates:
@@ -486,5 +489,7 @@ tasks:
       released_after_receiver_closed: true
       dropped: false
     limits: {max_steps: 800, control_hz: 20}
-    needs: [probe prop from the i4h ultrasound assets, sonographer receiver in the layout]
+    randomisation:
+      station: mayo_tray+probe
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
     source: suite v2; i4h robotic ultrasound probe

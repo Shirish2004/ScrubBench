@@ -485,8 +485,8 @@ class Skills:
         yield from self.m.move_l(P, speed=0.06)
         yield from self.release_and_back_out(name, P)
 
-    def drop_tip_down(self, name, opening_point, height=0.03, lift=0.06):
-        self.phase(9)
+    def drop_tip_down(self, name, opening_point, height=0.03, lift=0.06, phase=9):
+        self.phase(phase)
         rel = self.rel(name)
         bdir = self._toward_base(np.asarray(opening_point))
         cands = []
@@ -613,6 +613,26 @@ def take_back_sharps(env):
     yield from s.home()
 
 
+def drop_in(env):
+    """Pick an item from its cup and let it go inside the station's open container (gauze swab into the basin)."""
+    s = Skills(env)
+    name = env.params["instrument"]
+    yield from s.pick_from_rack(name, site=True)
+    yield from s.drop_tip_down(name, env.params["target_point"], phase=16)
+    yield from s.home()
+
+
+def kit_list(env):
+    """T-15: lay the listed instruments on the Mayo tray from left to right in the order of the list."""
+    s = Skills(env)
+    for k, (name, side) in enumerate(zip(env.params["items"], env.params["sides"])):
+        if k:
+            env.instruction = f"{env.params['instruction']} (now the {name.replace('_', ' ')})"
+        yield from s.pick_from_rack(name, site=True)
+        yield from s.place_on(name, env.layout.mayo_region(side), axis=[0.0, 1.0, 0.0], axis_tol_deg=35.0)
+    yield from s.home()
+
+
 def sort(env):
     s = Skills(env)
     for name in env.params["items"]:
@@ -627,7 +647,7 @@ def sort(env):
 ORACLES = {"handover": handover, "handover_recover": handover, "handover_sequence": handover_sequence,
            "handover_interrupt": handover_interrupt, "take_back": take_back, "reconcile": reconcile,
            "place": place, "place_sterile": place, "layout": place, "sharps": sharps, "sort": sort,
-           "take_back_sharps": take_back_sharps}
+           "take_back_sharps": take_back_sharps, "drop_in": drop_in, "kit_list": kit_list}
 
 
 def make_oracle(env):

@@ -27,6 +27,9 @@ station:
       outer: [0.13, 0.13]
       height: 0.16
       opening: [0.075, 0.06]
+    basin:                           # kick basin for used swabs (T-14)
+      outer: [0.24, 0.18]
+      height: 0.07
 basket_class:
   scalpel_handle: sharp
   scissors: sharp
@@ -120,3 +123,30 @@ extra_instruments:
       params: {inner: [0.022, 0.022], height: 0.04, base: 0.006}
     stations: [mayo_tray, sharps_container]
     pretty: syringe          # WardZero mannequin; its hand site still defines the receiver
+  # Extended instrument pool (H-17): only at station mayo_tray+pool (task randomisation.station), front row of the
+  # instrument table, tips down in their cups, finger rings up.
+  metzenbaum_scissors:
+    builder: ring_instrument
+    params: {length: 0.18, jaw_len: 0.06, jaw_w: 0.005, curved: true, mass: 0.035}
+    holder: {parent: instrument_table, pos: [-0.19, 0.04, 0.78], params: {inner: [0.020, 0.012], height: 0.035, base: 0.006}}
+    stations: [mayo_tray+pool]
+  kelly_clamp:
+    builder: ring_instrument
+    params: {length: 0.14, jaw_len: 0.045, jaw_w: 0.007, shank_w: 0.009, curved: true, mass: 0.045}
+    holder: {parent: instrument_table, pos: [-0.19, 0.12, 0.78], params: {inner: [0.020, 0.012], height: 0.035, base: 0.006}}
+    stations: [mayo_tray+pool]
+  towel_clip:
+    builder: ring_instrument
+    params: {length: 0.12, jaw_len: 0.035, jaw_w: 0.004, ring_r: 0.010, mass: 0.030}
+    holder: {parent: instrument_table, pos: [-0.19, 0.20, 0.78], params: {inner: [0.020, 0.012], height: 0.035, base: 0.006}}
+    stations: [mayo_tray+pool]
+  ultrasound_probe:                  # H-19, station mayo_tray+probe
+    builder: ultrasound_probe
+    params: {}
+    holder: {parent: instrument_table, pos: [-0.19, 0.08, 0.78], params: {inner: [0.056, 0.032], height: 0.035, base: 0.006}}
+    stations: [mayo_tray+probe]
+  gauze_roll:                        # T-14, station basin
+    builder: gauze_roll
+    params: {}
+    holder: {parent: instrument_table, pos: [-0.19, 0.08, 0.78], params: {inner: [0.028, 0.028], height: 0.03, base: 0.006}}
+    stations: [basin]

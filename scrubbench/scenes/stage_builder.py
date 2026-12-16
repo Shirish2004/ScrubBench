@@ -301,13 +301,16 @@ def build(layout_name="theatre_piper", out=None, with_room=True, station=None):
 
     st = cfg["station"]
     sx, sy, top = st["pos"][0], st["pos"][1], st["top"]
-    variant = station or "mayo_tray"
+    variant = (station or "mayo_tray").split("+")[0]
     v = st["variants"][variant]
-    if variant == "sharps_container":
+    if variant == "basin":
+        _box(stage, "/World/Props/station_stand", (sx, sy, (top - 0.02) / 2), (*st["stand"], top - 0.02), mats["steel"])
+        _open_box(stage, "/World/Props/basin", (sx, sy, top - 0.006), v["outer"], v["height"], 0.005, mats["steel"])
+    elif variant == "sharps_container":
         h = v["height"]
         _box(stage, "/World/Props/station_stand", (sx, sy, (top) / 2), (*st["stand"], top), mats["steel"])
         _open_box(stage, "/World/Props/sharps_container", (sx, sy, top), v["outer"], h, 0.006, mats["sharps"], opening=v["opening"])
-    else:
+    elif variant != "basin":
         _box(stage, "/World/Props/station_stand", (sx, sy, (top - 0.02) / 2), (*st["stand"], top - 0.02), mats["steel"])
     if variant == "mayo_tray":
         _open_box(stage, "/World/Props/mayo_tray", (sx, sy, top - 0.006), v["size"], 0.02, 0.006, mats["steel"])

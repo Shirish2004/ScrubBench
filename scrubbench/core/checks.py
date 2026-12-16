@@ -15,7 +15,8 @@ SUCCESS_KEYS = {
     "dropped", "dropped_outside", "sterile_crossings_max", "target_tolerance_mm", "instrument_in_slot",
     "receiver_released", "rack_complete", "object_on_target", "object_in_container", "all_sorted",
     "all_requests_served", "final_instrument_delivered", "first_instrument_in_slot", "tray_on_target", "tray_level_deg_max", "tray_on_target_mm", "tray_tilt_deg_max",
-    "base_at_goal", "no_person_contact",
+    "base_at_goal", "no_person_contact", "kit_in_order", "rest_untouched", "arrival_heading_deg_max",
+    "carried_tilt_deg_max",
 }
 I4H_SUCCESS_KEYS = {"i4h_success"}     # judged by the i4h workflow itself (scripts/i4h_episode.py)
 SCENE_KEYS = {"frame", "base_layout", "wardzero_layers", "theatre_bounds", "hide_props", "robot", "objects", "station",

@@ -255,13 +255,13 @@ tasks:
     level: L1
     scene: theatre_piper
     status: planned
-    oracle: place
-    summary: Pick a folded gauze pad from the instrument table and drop it into the kick basin.
+    oracle: drop_in
+    summary: Pick a rolled gauze swab out of its cup and drop it into the kick basin on the stand.
     description: >-
-      A folded gauze pad (rigid pad proxy, no cloth simulation) lies on the instrument table. The robot pinches it,
-      lifts it clear and releases it over the basin so it lands inside.
+      A used rolled gauze swab (rigid proxy, no cloth simulation) stands in a cup on the instrument table. The robot
+      pinches it, lifts it clear, lowers it into the basin on the stand and lets go so it stays inside.
     embodiments: [piper]
-    instruments: [gauze_pad]
+    instruments: [gauze_roll]
     instruction_templates:
       - "gauze into the basin"
       - "put the used swab in the basin"
@@ -271,7 +271,6 @@ tasks:
       object_in_container: true
       dropped_outside: false
     limits: {max_steps: 600, control_hz: 20}
-    needs: [rigid gauze-pad prop and a basin station variant in scenes/props.py]
     source: suite v2; swab handling
 
   - id: T-15
@@ -280,7 +279,7 @@ tasks:
     level: L3
     scene: theatre_piper
     status: planned
-    oracle: place
+    oracle: kit_list
     summary: Assemble the three named instruments on the Mayo tray, left to right, in the order the list gives.
     description: >-
       The scrub nurse reads a short list ("scalpel, Adson forceps, then the needle driver"). The robot places each
@@ -293,9 +292,8 @@ tasks:
     randomisation:
       n_items: [3, 3]
     success:
-      object_on_target: true
+      kit_in_order: true
       target_tolerance_mm: 45
       dropped: false
     limits: {max_steps: 2200, control_hz: 20}
-    needs: [list-conditioned templates, the place oracle repeated over the list, an order predicate]
     source: suite v2; tray set-up by list

@@ -6,12 +6,14 @@ from scrubbench.tasks import predicates
 from scrubbench.tasks.params import sample_params
 from scrubbench.utils.se3 import angle_between, axis_angle, make_T, mat_to_quat_wxyz
 
-STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container", "take_back_sharps": "sharps_container"}
+STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container", "take_back_sharps": "sharps_container",
+               "drop_in": "basin"}
 REST_LIFT = 0.002
 
 
 def station_for(task):
-    return STATION_FOR.get(task.oracle, "mayo_tray")
+    """Station variant the task needs; `randomisation.station` overrides (mayo_tray+pool: the extended pool)."""
+    return (task.randomisation or {}).get("station") or STATION_FOR.get(task.oracle, "mayo_tray")
 
 
 def pose7(T):
@@ -62,6 +64,7 @@ class ScrubEnv:
         for n in w.names:
             w.set_instrument_pose(n, self.rest_T[n])
         w.reset_robot(w.home, 1.0)
+        self._apply_receiver_preset(self.params.get("receiver_preset"))
         recv_T = self.layout.receiving_T()
         recv_T[:3, 3] += np.asarray(self.params.get("receiver_offset", np.zeros(3)))
         self.receiver = SurgeonReceiver(base_T=recv_T, finger_dir=self.layout.receiver_finger_dir(),
@@ -85,6 +88,17 @@ class ScrubEnv:
             self._advance()
         self.t = 0
         return self.observe()
+
+    def _apply_receiver_preset(self, preset):
+        """H-16: override the surgeon's receiving posture for this episode; every reset restores the layout's own."""
+        from scrubbench.tasks.params import RECEIVER_PRESETS
+
+        h = self.layout.cfg.get("humans", {}).get("surgeon")
+        if not h or "receive" not in h:
+            return
+        if not hasattr(self.layout, "_receive_base"):
+            self.layout._receive_base = dict(h["receive"])
+        h["receive"] = {**self.layout._receive_base, **RECEIVER_PRESETS.get(preset or "standard", {})}
 
     def offer_to_receiver(self, name, roll_noise_deg=10.0):
         palm = self.receiver.hand_T()[:3, 3]
@@ -306,11 +320,9 @@ class ScrubEnv:
             o["object_on_target"] = predicates.on_region(insts[p["instrument"]], self.lengths[p["instrument"]],
                                                          p["target_point"], tol, lay.station_top()[2] + 0.012)
         if "object_in_container" in self.success:
-            sc = lay.cfg["station"]["variants"]["sharps_container"]
-            top = lay.station_top()
-            half = np.asarray(sc["outer"]) / 2
+            top, half, height, _ = lay.container()
             o["object_in_container"] = predicates.in_container(insts[p["instrument"]], self.lengths[p["instrument"]], top, half,
-                                                               top[2], top[2] + sc["height"])
+                                                               top[2], top[2] + height)
             o["dropped_outside"] = not o["object_in_container"] and o["dropped"]
         if "all_sorted" in self.success:
             ok = []
@@ -319,6 +331,13 @@ class ScrubEnv:
                 half = np.asarray(lay.cfg["station"]["variants"]["cleaning_baskets"][cls]["size"]) / 2
                 ok.append(predicates.in_container(insts[n], self.lengths[n], c, half, c[2] - 0.01, c[2] + 0.08))
             o["all_sorted"] = all(ok)
+        if "kit_in_order" in self.success:
+            tol = float(self.success.get("target_tolerance_mm", 45))
+            o["kit_in_order"] = all(predicates.on_region(insts[n], self.lengths[n], lay.mayo_region(side), tol,
+                                                         lay.station_top()[2] + 0.012)
+                                    for n, side in zip(p["items"], p["sides"]))
+            o["rest_untouched"] = all(predicates.in_slot(insts[n], self.rest_T[n]) for n in self.world.names
+                                      if n not in p["items"])
         if "all_requests_served" in self.success:
             o["all_requests_served"] = self.outcome.get("served", 0) >= len(p["sequence"])
         if "final_instrument_delivered" in self.success:

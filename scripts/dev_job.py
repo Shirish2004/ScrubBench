@@ -20,12 +20,13 @@ p.add_argument("--difficulty", default="standard", choices=["easy", "standard", 
 p.add_argument("--retries", type=int, default=0, help="re-run a rejected seed up to N times (slower moves)")
 p.add_argument("--keep-failures", action="store_true", help="save rejected attempts to failures/ (never raw/)")
 p.add_argument("--no-yield-stats", action="store_true", help="do not count these attempts in data/yield")
+p.add_argument("--queue", default="", help="queue of the runner to use (dev_runner.py --queue)")
 p.add_argument("--cprofile", action="store_true", help="profile the job (build/dev/profile.txt)")
 p.add_argument("--debug-frames", type=int, default=0, metavar="N",
                help="save a camera frame every N steps (and a contact sheet) to build/debug/<date>/")
 a = p.parse_args()
 name = f"{time.strftime('%H%M%S')}_{a.task}_{uuid.uuid4().hex[:6]}.json"
-jobs = paths.build_dir() / "dev" / "jobs"
+jobs = paths.build_dir() / "dev" / ("jobs" if not a.queue else f"jobs_{a.queue}")
 jobs.mkdir(parents=True, exist_ok=True)
 (jobs / name).write_text(json.dumps({"task": a.task, "seeds": a.seeds, "record": not a.no_record,
                                      "rebuild": a.rebuild, "realtime": a.realtime,

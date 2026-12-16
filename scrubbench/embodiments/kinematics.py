@@ -95,6 +95,7 @@ class SerialChain:
                 R = rpy_to_mat(*j.rpy)
             self._fixed.append(make_T(R, j.xyz))
         self._axes = [np.asarray(j.axis, float) / np.linalg.norm(j.axis) for j in self.joints]
+        self._axes_arr = np.stack(self._axes) if self._axes else np.zeros((0, 3))
         self._z_only = all(np.allclose(a, [0, 0, 1]) for a in self._axes)
         tail = np.eye(4) if self.tail is None else np.asarray(self.tail)
         self._tcp = tail @ make_T(p=self.tcp)
@@ -123,8 +124,23 @@ class SerialChain:
         for i, (F, qi) in enumerate(zip(self._fixed, q)):
             T = T @ F
             frames.append(T)
-            T = T @ self._rot(i, qi)
+            if self._z_only:                  # T @ Rz(qi) without building the 4x4 rotation
+                c, s = np.cos(qi), np.sin(qi)
+                T = T.copy()
+                x, y = T[:, 0].copy(), T[:, 1]
+                T[:, 0] = c * x + s * y
+                T[:, 1] = c * y - s * x
+            else:
+                T = T @ self._rot(i, qi)
         return frames, T
+
+    def _jac(self, frames, p):
+        """Geometric Jacobian (6 x n) from the joint frames and the TCP position, vectorised over joints."""
+        Fs = np.asarray(frames)
+        Z = np.einsum("nij,nj->ni", Fs[:, :3, :3], self._axes_arr)
+        D = p - Fs[:, :3, 3]
+        Jp = Z[:, [1, 2, 0]] * D[:, [2, 0, 1]] - Z[:, [2, 0, 1]] * D[:, [1, 2, 0]]
+        return np.vstack([Jp.T, Z.T])
 
     def _axis_world(self, i, F):
         return F[:3, :3] @ self._axes[i]
@@ -134,13 +150,7 @@ class SerialChain:
 
     def jacobian(self, q):
         frames, T = self.chain(q)
-        p = (T @ self._tcp)[:3, 3]
-        J = np.zeros((6, self.n))
-        for i, F in enumerate(frames):
-            z = self._axis_world(i, F)
-            J[:3, i] = np.cross(z, p - F[:3, 3])
-            J[3:, i] = z
-        return J
+        return self._jac(frames, (T @ self._tcp)[:3, 3])
 
     def _err(self, T_goal, q, w):
         frames, T6 = self.chain(q)
@@ -155,20 +165,21 @@ class SerialChain:
         cost = e @ e
         lam = 1e-3
         n = self.n
-        for _ in range(iters):
+        eye_n = 1e-6 * np.eye(n)
+        ref_cost = cost
+        for it in range(iters):
             if np.linalg.norm(e[:3]) < tol_p and (pos_only or np.linalg.norm(e[3:]) / rot_weight < tol_r):
                 return q, True
-            p = T[:3, 3]
-            J = np.zeros((6, n))
-            for i, F in enumerate(frames):
-                z = self._axis_world(i, F)
-                J[:3, i] = np.cross(z, p - F[:3, 3])
-                J[3:, i] = z
-            J *= w[:, None]
+            if it and it % 10 == 0:              # stalled far from the goal: it will not converge, stop early
+                if cost > 0.9 * ref_cost and np.linalg.norm(e[:3]) > 0.03:
+                    break
+                ref_cost = cost
+            J = self._jac(frames, T[:3, 3]) * w[:, None]
             H = J.T @ J
             g = J.T @ e
+            dH = np.diag(np.diag(H)) + eye_n
             for _ in range(6):
-                dq = np.linalg.solve(H + lam * (np.diag(np.diag(H)) + 1e-6 * np.eye(n)), g)
+                dq = np.linalg.solve(H + lam * dH, g)
                 qn = np.clip(q + dq, self.lower, self.upper)
                 en, fn, Tn = self._err(T_goal, qn, w)
                 cn = en @ en

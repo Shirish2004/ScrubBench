@@ -41,6 +41,17 @@ SUBTASKS = {s.id: s for s in [
     Subtask(14, "home", "return to the home pose", "the arm is at its home configuration"),
     Subtask(15, "give_tray", "hold the tray out to the {destination} until they have taken it",
             "the {destination} holds the tray level in both hands"),
+    Subtask(16, "drop_in", "let the {instrument} go inside the {target}", "the {instrument} is inside the {target}"),
+    # mobile manipulation and humanoid skills (suite v2)
+    Subtask(17, "park", "drive to the {destination} and stop at its standoff pose",
+            "the base is within 0.15 m and 10 degrees of the standoff pose"),
+    Subtask(18, "grasp_handle", "take hold of the {instrument} by its handle", "the gripper holds the handle"),
+    Subtask(19, "carry_level", "carry the {instrument} to the {destination} keeping it level",
+            "the base is at the {destination} with the {instrument} level"),
+    Subtask(20, "place_object", "set the {instrument} down {target_at}", "the {instrument} rests {target_at}"),
+    Subtask(21, "open_drawer", "pull the drawer open", "the drawer is open"),
+    Subtask(22, "push", "push the {instrument} to the {destination}", "the {instrument} is at the {destination}"),
+    Subtask(23, "hook", "hang the {instrument} on the hook", "the {instrument} hangs from the hook"),
 ]}
 
 # oracle -> ordered phases it goes through (repeats are listed once per pass)
@@ -60,6 +71,19 @@ ORACLE_PHASES = {
     "tray_fetch": [10, 11, 12, 13, 14],
     "tray_clear": [10, 11, 12, 13, 14],
     "tray_handover": [10, 11, 12, 15, 14],
+    "drop_in": [1, 2, 16, 14],
+    "kit_list": [1, 2, 8, 1, 2, 8, 1, 2, 8, 14],
+    "walk_to_station": [10],
+    # mobile (ridgeback_franka): park-and-manipulate
+    "go_to_station": [17],
+    "mobile_tray_fetch": [17, 18, 19, 20, 14],
+    "mobile_carry": [17, 18, 19, 20, 14],
+    "mobile_place": [17, 1, 2, 17, 20, 14],
+    "mobile_handover": [17, 1, 2, 17, 3, 4, 5, 14],
+    "mobile_drawer": [17, 21, 1, 2, 20, 14],
+    "mobile_push": [17, 18, 22, 14],
+    "mobile_restock": [17, 1, 2, 17, 20, 14],
+    "mobile_hook": [17, 1, 2, 23, 14],
 }
 
 RECEIVERS = {"surgeon": "surgeon", "anaesthetist": "anaesthetist", "nurse": "circulating nurse",
@@ -67,7 +91,7 @@ RECEIVERS = {"surgeon": "surgeon", "anaesthetist": "anaesthetist", "nurse": "cir
 # where a place / drop phase puts the instrument when the episode does not name it per item
 TARGETS = {"sharps": "sharps container", "take_back_sharps": "sharps container"}
 BASKETS = {"sharp": "sharps basket", "blunt": "blunt-instrument basket"}
-ITEM_DONE = {7, 8, 9}      # return_to_slot, place, drop_tip_down: the current item is finished
+ITEM_DONE = {7, 8, 9, 16, 20}      # return_to_slot, place, drop_tip_down: the current item is finished
 ITEM_START = {1, 6}        # reach_grasp, take_from_hand: start on the next item after one is finished
 
 
