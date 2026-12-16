@@ -60,6 +60,20 @@ over "piper"
         {
         }
 
+        over "joint7" (
+            delete apiSchemas = ["PhysicsDriveAPI:linear", "PhysicsJointStateAPI:linear"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "joint8" (
+            delete apiSchemas = ["PhysicsDriveAPI:linear", "PhysicsJointStateAPI:linear"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
         def MjcActuator "joint1_actuator"
         {
             uniform double mjc:forceRange:max = 100
@@ -106,6 +120,22 @@ over "piper"
             uniform double mjc:forceRange:min = -100
             custom rel mjc:target
             append rel mjc:target = </piper/Physics/joint6>
+        }
+
+        def MjcActuator "joint7_actuator"
+        {
+            uniform double mjc:forceRange:max = 10
+            uniform double mjc:forceRange:min = -10
+            custom rel mjc:target
+            append rel mjc:target = </piper/Physics/joint7>
+        }
+
+        def MjcActuator "joint8_actuator"
+        {
+            uniform double mjc:forceRange:max = 10
+            uniform double mjc:forceRange:min = -10
+            custom rel mjc:target
+            append rel mjc:target = </piper/Physics/joint8>
         }
     }
 }

@@ -40,6 +40,11 @@ def test_ik_round_trip():
     assert hits >= 14
 
 
-def test_finger_targets_symmetric():
-    assert np.allclose(finger_targets(1.0), [0.035, 0.035])
+def test_finger_targets_follow_urdf_signs():
+    assert np.allclose(finger_targets(1.0), [0.035, -0.035])
     assert np.allclose(finger_targets(-1), [0, 0])
+
+
+def test_joint_limits_come_from_urdf():
+    kin = PiperKinematics()
+    assert np.isclose(kin.upper[0], 2.168) and np.isclose(kin.lower[0], -2.618)

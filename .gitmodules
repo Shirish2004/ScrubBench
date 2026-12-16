@@ -1,0 +1,33 @@
+[submodule "third_party/i4h-sensor-simulation"]
+	path = third_party/i4h-sensor-simulation
+	url = https://github.com/isaac-for-healthcare/i4h-sensor-simulation.git
+[submodule "third_party/i4h-physics-simulation"]
+	path = third_party/i4h-physics-simulation
+	url = https://github.com/isaac-for-healthcare/i4h-physics-simulation.git
+[submodule "third_party/IsaacSim"]
+	path = third_party/IsaacSim
+	url = https://github.com/isaac-sim/IsaacSim.git
+[submodule "third_party/IsaacLab"]
+	path = third_party/IsaacLab
+	url = https://github.com/isaac-sim/IsaacLab.git
+[submodule "third_party/i4h-workflows"]
+	path = third_party/i4h-workflows
+	url = https://github.com/isaac-for-healthcare/i4h-workflows.git
+[submodule "third_party/i4h-digital-twin"]
+	path = third_party/i4h-digital-twin
+	url = https://github.com/isaac-for-healthcare/i4h-digital-twin.git
+[submodule "third_party/i4h-asset-catalog"]
+	path = third_party/i4h-asset-catalog
+	url = https://github.com/isaac-for-healthcare/i4h-asset-catalog.git
+[submodule "third_party/i4h-tutorials"]
+	path = third_party/i4h-tutorials
+	url = https://github.com/isaac-for-healthcare/i4h-tutorials.git
+[submodule "third_party/cosmos3-h-dreams"]
+	path = third_party/cosmos3-h-dreams
+	url = https://github.com/isaac-for-healthcare/cosmos3-h-dreams.git
+[submodule "third_party/Cosmos-H-Dreams"]
+	path = third_party/Cosmos-H-Dreams
+	url = https://github.com/isaac-for-healthcare/Cosmos-H-Dreams.git
+[submodule "third_party/xr_teleoperate"]
+	path = third_party/xr_teleoperate
+	url = https://github.com/isaac-for-healthcare/xr_teleoperate.git

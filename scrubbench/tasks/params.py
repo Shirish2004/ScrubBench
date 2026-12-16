@@ -2,7 +2,7 @@ import numpy as np
 
 PRETTY = {"scalpel_handle": "scalpel", "adson_forceps": "Adson forceps", "angled_tweezers": "angled tweezers",
           "scissors": "Mayo scissors", "needle_driver": "needle driver", "veress_needle": "Veress needle",
-          "trocar": "trocar"}
+          "trocar": "trocar", "syringe": "syringe"}
 
 
 def pretty(name):
@@ -65,7 +65,7 @@ def sample_params(task, rng, layout):
             fmt["side"] = side
         p["side"] = side
         p["target_point"] = layout.mayo_region(side)
-    if o == "sharps":
+    if o in ("sharps", "take_back_sharps"):
         p["target_point"] = layout.sharps_opening()
     if o == "sort":
         k = int(rng.integers(r.get("n_items", [2, 3])[0], r.get("n_items", [2, 3])[1] + 1))

@@ -19,6 +19,17 @@ PRIVILEGED_PREFIX = "privileged."
 CHUNK = 1000
 
 
+def _policy_names(meta):
+    """Feature names from the episode's embodiment (meta.json state_names), Piper names as the fallback."""
+    names = dict(POLICY_KEYS)
+    st = meta.get("state_names")
+    if st:
+        names["observation.state"] = list(st)
+        names["action"] = list(st)
+        names["action.ee"] = POLICY_KEYS["action.ee"][:9] + st[len(st) - 1:] if st[-1] == "gripper_opening" else POLICY_KEYS["action.ee"][:9]
+    return names
+
+
 def find_episodes(raw_root, tasks=None, modes=("scripted", "teleop"), only_success=True):
     out = []
     for task_dir in sorted(Path(raw_root).iterdir()):
@@ -139,7 +150,11 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
         ep_rows.append({"episode_index": e, "tasks": list(dict.fromkeys(instr)), "length": n,
                         "dataset_from_index": cursor, "dataset_to_index": cursor + n,
                         "scrubbench/task_id": meta["task_id"], "scrubbench/mode": meta["mode"],
-                        "scrubbench/seed": meta["seed"], "scrubbench/source": str(ep.name)})
+                        "scrubbench/seed": meta["seed"], "scrubbench/source": str(ep.name),
+                        "scrubbench/task_description": meta.get("task_description", ""),
+                        "scrubbench/plan": "\n".join(meta.get("plan", [])),
+                        "scrubbench/scene_description": meta.get("scene_description", ""),
+                        "scrubbench/subtask_segments": json.dumps(meta.get("subtask_segments", []))})
         cursor += n
 
     data_dir = out / "data" / "chunk-000"
@@ -186,7 +201,7 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
     agg = {k: _merge([st[k] for st in ep_stats]) for k in ep_stats[0]}
     (meta_dir / "stats.json").write_text(json.dumps(_tolist(agg), indent=1))
 
-    features = {k: {"dtype": "float32", "shape": [len(v)], "names": v} for k, v in POLICY_KEYS.items()}
+    features = {k: {"dtype": "float32", "shape": [len(v)], "names": v} for k, v in _policy_names(eps[0][1]).items()}
     for k, dt in AUX_KEYS.items():
         if k in feats:
             features[k] = {"dtype": dt, "shape": [1], "names": None}
@@ -204,7 +219,7 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
                   ("index", "int64"), ("task_index", "int64")):
         features[k] = {"dtype": dt, "shape": [1], "names": None}
     info = {
-        "codebase_version": "v3.0", "robot_type": "agilex_piper", "total_episodes": len(eps),
+        "codebase_version": "v3.0", "robot_type": eps[0][1].get("robot", "agilex_piper"), "total_episodes": len(eps),
         "total_frames": int(cursor), "total_tasks": len(task_index), "chunks_size": CHUNK,
         "data_files_size_in_mb": 100, "video_files_size_in_mb": 200, "fps": fps,
         "splits": {"train": f"0:{len(eps)}"},

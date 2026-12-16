@@ -1,0 +1,48 @@
+# ScrubBench robot template.
+#   scrubbench new robot <name>        copies this file to scrubbench/embodiments/configs/<name>.yaml
+#   scrubbench check robot <name>      lists what is still missing
+# Paths are relative to assets/ unless absolute. Every key is read by scrubbench/embodiments/spec.py.
+name: __NAME__
+display_name: __NAME__
+kind: arm                 # arm | dual_arm | humanoid | mobile_manipulator
+robot_type: __NAME__      # written to meta.json and LeRobot info.json
+asset: robots/__NAME__/__NAME__.usda          # USD from `scrubbench convert-urdf` (Isaac URDF importer)
+urdf: robots/__NAME__/urdf/__NAME__.urdf      # the same URDF: IK and link paths are read from it
+geometry_root: Geometry   # the importer nests links as <robot>/Geometry/<root_link>/<child>/...
+mount:
+  type: pedestal          # pedestal (a box up to the base height) | none
+  size: [0.22, 0.22]
+  colour: [0.75, 0.77, 0.8]
+
+# ---- kind: arm / dual_arm --------------------------------------------------------------------
+arm:
+  joints: [joint1, joint2, joint3, joint4, joint5, joint6]   # revolute joints from base_link to tip_link, in order
+  home: [0.0, 0.3, -0.6, 0.0, 0.7, 0.0]                      # one value per joint (rad)
+  kinematics:
+    base_link: base_link
+    tip_link: link6
+    tcp: [0.0, 0.0, 0.12]  # tool centre point in tip_link: between the fingertips
+  drive: {stiffness: 800.0, damping: 80.0, max_effort: 100.0}
+  solver: {position_iterations: 32, velocity_iterations: 4}
+gripper:                  # remove the section for a robot without a gripper (no pick oracles then)
+  type: parallel
+  joints: [joint7, joint8]
+  open: [0.035, -0.035]   # joint values when fully open; signs follow the URDF axes
+  closed: [0.0, 0.0]
+  drive: {stiffness: 20000.0, damping: 400.0, max_effort: 40.0}
+  finger_links: [link7, link8]
+  pad_friction: {static: 1.6, dynamic: 1.4}
+wrist_link: link6         # the wrist camera is mounted here
+control:
+  type: joint_position    # arm: joint_position | humanoid: kinematic_base or policy
+  hz: 20
+
+# ---- kind: humanoid / mobile_manipulator (instead of or in addition to arm) --------------------
+# base:
+#   root_link: pelvis            # articulation root that the base controller moves
+#   height: 0.78                 # root height above the floor when standing
+#   max_speed: 0.6               # m/s
+#   max_yaw_rate: 1.2            # rad/s
+#   carry_links: [left_wrist_yaw_link, right_wrist_yaw_link]   # a carried tray is attached between these
+#   arm_pose: {carry: {left_shoulder_pitch_joint: -0.6, ...}}  # named joint-space poses
+#   policy: null                 # path to a locomotion policy (.pt/.onnx) for control.type: policy

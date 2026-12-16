@@ -53,6 +53,18 @@ over "piper"
         )
         {
         }
+
+        over "joint7" (
+            prepend apiSchemas = ["PhysxJointAPI"]
+        )
+        {
+        }
+
+        over "joint8" (
+            prepend apiSchemas = ["PhysxJointAPI"]
+        )
+        {
+        }
     }
 }
 

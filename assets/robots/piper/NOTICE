@@ -1,3 +1,8 @@
-AgileX Piper robot description (piper_ros / piper_description, MIT License, AgileX Robotics),
-converted to USD with the URDF USD Converter v0.3.2. piper_scrubbench.usda adds prismatic finger
-joints (joint7, joint8) that the conversion had authored as fixed joints.
+AgileX Piper robot description (piper_description, MIT License, AgileX Robotics).
+
+urdf/piper_description.urdf is the reference URDF (copied from Bio-1/Arm/urdf/piper_description.urdf):
+joint1 limits [-2.618, 2.168], prismatic fingers joint7 [0, 0.035] and joint8 [-0.035, 0] (axis -Z).
+piper_description.usda and payloads/ were converted from it with the Isaac Sim 6.2 URDF importer
+(URDF USD Converter v0.3.2, fix_base, force drives, position targets).
+piper_scrubbench.usda only raises the finger drive gains; joint gains are set at runtime from
+scrubbench/embodiments/configs/piper.yaml.

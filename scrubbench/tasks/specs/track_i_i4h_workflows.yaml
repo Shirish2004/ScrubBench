@@ -1,0 +1,268 @@
+# Track I: every Isaac for Healthcare (i4h-workflows) workflow as a ScrubBench task.
+# These run in the i4h IsaacLab-Arena environments (third_party/i4h-workflows, ./setup.sh with
+# I4H_SETUP_PROJECTS="common arena"), driven by `scrubbench i4h <task>` / scripts/i4h_episode.py, which calls
+# i4h's run.sh, records the episode to HDF5 and converts it to a ScrubBench episode (videos + meta.json).
+# oracle "i4h:<mode>" names the scripted controller the workflow ships (rule-based or demo). Tasks whose
+# workflow has only a learned policy or teleoperation are "planned" until that policy is available here.
+tasks:
+  # ---- laparoscopic robotics ------------------------------------------------------------------
+  - id: I-01
+    name: coupled_poke
+    track: I
+    level: L1
+    scene: i4h:coupled_poke
+    status: ready
+    oracle: "i4h:rule-based"
+    summary: STAR indents a deformable tissue block with two-way robot-tissue contact.
+    description: >-
+      The STAR arm moves its tool tip down onto a deformable tissue block, indents it to the commanded depth while
+      the tissue pushes back on the robot, holds, and retracts.
+    embodiments: [star]
+    instruction_templates: ["poke the tissue block", "indent the tissue to the target depth"]
+    subtasks:
+      - {name: approach_the_tissue_block, instruction: approach the tissue block}
+      - {name: indent_to_the_target_depth, instruction: indent to the target depth}
+      - {name: hold_the_indentation, instruction: hold the indentation}
+      - {name: retract, instruction: retract}
+    success: {i4h_success: true}
+    limits: {max_steps: 600, control_hz: 30}
+    i4h: {workflow: surgical_coupled_poke, mode: rule-based, specialty: laparoscopic-robotics}
+    source: i4h surgical_coupled_poke
+
+  - id: I-02
+    name: coupled_poke_chole
+    track: I
+    level: L2
+    scene: i4h:coupled_poke_chole
+    status: ready
+    oracle: "i4h:rule-based"
+    summary: STAR indents enlarged liver anatomy (cholecystectomy scene) with two-way contact.
+    embodiments: [star]
+    instruction_templates: ["poke the liver", "indent the liver surface"]
+    subtasks:
+      - {name: approach_the_liver_surface, instruction: approach the liver surface}
+      - {name: indent_the_liver, instruction: indent the liver}
+      - {name: hold_the_indentation, instruction: hold the indentation}
+      - {name: retract, instruction: retract}
+    success: {i4h_success: true}
+    limits: {max_steps: 600, control_hz: 30}
+    i4h: {workflow: surgical_coupled_poke_chole, mode: rule-based, specialty: laparoscopic-robotics}
+    source: i4h surgical_coupled_poke_chole
+
+  - id: I-03
+    name: liver_reach_retract
+    track: I
+    level: L2
+    scene: i4h:liver_reach_retract
+    status: ready
+    oracle: "i4h:rule-based"
+    summary: Reach, acquire, retract, hold and release a pinned liver patch.
+    description: >-
+      A grasper reaches the free edge of a liver patch pinned along one side, grasps it, retracts it to expose the
+      tissue beneath, holds it for the hold window and releases it.
+    embodiments: [virtual_grasper]
+    instruction_templates: ["retract the liver", "grasp and retract the liver edge"]
+    subtasks:
+      - {name: reach, instruction: reach the liver edge}
+      - {name: acquire, instruction: grasp the liver patch}
+      - {name: retract, instruction: retract the liver}
+      - {name: hold, instruction: hold the retraction}
+      - {name: release, instruction: release the liver}
+    success: {i4h_success: true}
+    limits: {max_steps: 900, control_hz: 30}
+    i4h: {workflow: liver_reach_retract, mode: rule-based, specialty: laparoscopic-robotics}
+    source: i4h liver_reach_retract
+
+  - id: I-04
+    name: three_psm_chole
+    track: I
+    level: L3
+    scene: i4h:three_psm_chole
+    status: planned
+    summary: Three dVRK PSM arms manipulate life-size cholecystectomy anatomy.
+    embodiments: [dvrk_psm]
+    instruction_templates: ["expose the gallbladder with the three arms"]
+    needs: [scripted three-arm controller or teleoperation demonstrations (i4h ships teleop only)]
+    i4h: {workflow: surgical_three_psm_chole, mode: teleop, specialty: laparoscopic-robotics}
+    source: i4h surgical_three_psm_chole
+
+  # ---- ultrasound robotics --------------------------------------------------------------------
+  - id: I-05
+    name: ultrasound_liver_scan
+    track: I
+    level: L2
+    scene: i4h:panda_phantom
+    status: ready
+    oracle: "i4h:rule-based"
+    summary: Sweep an ultrasound probe across an abdominal phantom.
+    description: >-
+      A Franka-style arm holds an ultrasound probe, brings it onto the abdominal phantom and sweeps it across the
+      liver region while keeping contact; the simulated ultrasound image is recorded with the cameras.
+    embodiments: [franka_us]
+    instruction_templates: ["scan the liver", "perform an ultrasound sweep over the abdomen"]
+    subtasks:
+      - {name: bring_the_probe_to_the_phantom, instruction: bring the probe to the phantom}
+      - {name: make_contact, instruction: make contact}
+      - {name: sweep_across_the_liver_region, instruction: sweep across the liver region}
+      - {name: lift_the_probe, instruction: lift the probe}
+    success: {i4h_success: true}
+    limits: {max_steps: 900, control_hz: 30}
+    i4h: {workflow: ultrasound_liver_scan, mode: rule-based, specialty: ultrasound-robotics}
+    source: i4h ultrasound_liver_scan
+
+  - id: I-06
+    name: ultrasound_probe_reach
+    track: I
+    level: L1
+    scene: i4h:ultrasound_probe_reach
+    status: planned
+    summary: Align an ultrasound probe with a randomised target pose on the phantom.
+    embodiments: [franka_us]
+    instruction_templates: ["place the probe on the marked target"]
+    needs: [trained RSL-RL policy (rl/config/ultrasound_probe_reach_ppo_rsl_rl.yaml)]
+    i4h: {workflow: ultrasound_probe_reach, mode: policy, specialty: ultrasound-robotics}
+    source: i4h ultrasound_probe_reach
+
+  # ---- endoluminal robotics -------------------------------------------------------------------
+  - id: I-07
+    name: endoluminal_navigation
+    track: I
+    level: L3
+    scene: i4h:endoluminal_navigation
+    status: ready
+    oracle: "i4h:demo"
+    summary: Navigate a catheter through the vasculature with a movable C-arm and live fluoroscopy.
+    embodiments: [catheter]
+    instruction_templates: ["advance the catheter to the target vessel"]
+    subtasks:
+      - {name: advance_the_catheter, instruction: advance the catheter}
+      - {name: steer_through_the_branch, instruction: steer through the branch}
+      - {name: reach_the_target_vessel, instruction: reach the target vessel}
+    success: {i4h_success: true}
+    limits: {max_steps: 1200, control_hz: 30}
+    i4h: {workflow: endoluminal_navigation, mode: demo, specialty: endoluminal-robotics}
+    source: i4h endoluminal_navigation
+
+  - id: I-08
+    name: endoluminal_navigation_arm
+    track: I
+    level: L3
+    scene: i4h:endoluminal_navigation_arm
+    status: ready
+    oracle: "i4h:demo"
+    summary: The same catheter navigation with the catheter drive carried on a Franka Panda flange.
+    embodiments: [franka_catheter]
+    instruction_templates: ["advance the catheter to the target vessel"]
+    subtasks:
+      - {name: advance_the_catheter_with_the_arm-mounted_drive, instruction: advance the catheter with the arm-mounted drive}
+      - {name: steer_through_the_branch, instruction: steer through the branch}
+      - {name: reach_the_target_vessel, instruction: reach the target vessel}
+    success: {i4h_success: true}
+    limits: {max_steps: 1200, control_hz: 30}
+    i4h: {workflow: endoluminal_navigation_arm, mode: demo, specialty: endoluminal-robotics}
+    source: i4h endoluminal_navigation_arm
+
+  - id: I-09
+    name: aorta_fluoroscopy
+    track: I
+    level: L2
+    scene: i4h:endoluminal_aorta_fluoroscopy
+    status: ready
+    oracle: "i4h:demo"
+    summary: Drive the numerical static-aorta catheter under fixed fluoroscopy.
+    embodiments: [catheter]
+    instruction_templates: ["advance the catheter through the aorta"]
+    subtasks:
+      - {name: insert_the_catheter_into_the_aorta, instruction: insert the catheter into the aorta}
+      - {name: advance_under_fluoroscopy, instruction: advance under fluoroscopy}
+      - {name: reach_the_end_of_the_sweep, instruction: reach the end of the sweep}
+    success: {i4h_success: true}
+    limits: {max_steps: 1200, control_hz: 30}
+    i4h: {workflow: endoluminal_aorta_fluoroscopy, mode: demo, specialty: endoluminal-robotics}
+    source: i4h endoluminal_aorta_fluoroscopy
+
+  # ---- hospital automation --------------------------------------------------------------------
+  - id: I-10
+    name: soarm_scissor_pick_and_place
+    track: I
+    level: L1
+    scene: i4h:soarm_scissors
+    status: ready
+    oracle: "i4h:rule-based"
+    summary: SO-ARM 101 picks surgical scissors, places them in a tray and returns home.
+    embodiments: [so_arm101]
+    instruction_templates: ["put the scissors in the tray"]
+    subtasks:
+      - {name: reach_the_scissors, instruction: reach the scissors}
+      - {name: grasp_the_scissors, instruction: grasp the scissors}
+      - {name: place_them_in_the_tray, instruction: place them in the tray}
+      - {name: return_home, instruction: return home}
+    success: {i4h_success: true}
+    limits: {max_steps: 900, control_hz: 30}
+    i4h: {workflow: scissor_pick_and_place, mode: rule-based, specialty: hospital-automation-robotics}
+    source: i4h scissor_pick_and_place (ScrubBench T-03 is the Piper version in the theatre)
+
+  - id: I-11
+    name: assemble_trocar
+    track: I
+    level: L2
+    scene: i4h:g1_trocar
+    status: planned
+    summary: Unitree G1 with dexterous hands lifts, aligns, inserts and places a trocar.
+    embodiments: [g1]
+    instruction_templates: ["assemble the trocar and place it in the tray"]
+    needs: [GR00T N1.5 policy stack (tasks/gr00t_n15) and its checkpoint]
+    i4h: {workflow: assemble_trocar, mode: policy, specialty: hospital-automation-robotics}
+    source: i4h assemble_trocar (ScrubBench T-06 is the theatre version)
+
+  - id: I-12
+    name: locomanip_push_cart
+    track: I
+    level: L2
+    scene: i4h:g1_cart
+    status: planned
+    summary: Unitree G1 walks to a cart, grips it and pushes it forward.
+    embodiments: [g1]
+    instruction_templates: ["push the cart forward"]
+    needs: [GR00T N1.6 policy stack (tasks/gr00t_n16) and its checkpoint]
+    i4h: {workflow: locomanip_push_cart, mode: policy, specialty: hospital-automation-robotics}
+    source: i4h locomanip_push_cart (ScrubBench M-04 / X-04 are the theatre versions)
+
+  - id: I-13
+    name: locomanip_tray_pick_and_place
+    track: I
+    level: L2
+    scene: i4h:g1_tray
+    status: planned
+    summary: Unitree G1 moves a surgical tray from a shelf to a cart.
+    embodiments: [g1]
+    instruction_templates: ["move the tray from the shelf to the cart"]
+    needs: [GR00T N1.6 policy stack (tasks/gr00t_n16) and its checkpoint]
+    i4h: {workflow: locomanip_tray_pick_and_place, mode: policy, specialty: hospital-automation-robotics}
+    source: i4h locomanip_tray_pick_and_place (ScrubBench X-01 is the theatre version)
+
+  - id: I-14
+    name: spread_tablecloth_g1
+    track: I
+    level: L2
+    scene: i4h:g1_tablecloth
+    status: planned
+    summary: Unitree G1 with Inspire hands spreads a deformable tablecloth.
+    embodiments: [g1]
+    instruction_templates: ["spread the drape over the table"]
+    needs: [scripted controller or teleoperation demonstrations (i4h ships teleop only)]
+    i4h: {workflow: spread_tablecloth_g1, mode: teleop, specialty: hospital-automation-robotics}
+    source: i4h spread_tablecloth_g1
+
+  - id: I-15
+    name: spread_tablecloth_h2
+    track: I
+    level: L2
+    scene: i4h:h2_tablecloth
+    status: planned
+    summary: Unitree H2 with Sharpa Wave hands spreads a deformable tablecloth.
+    embodiments: [h2]
+    instruction_templates: ["spread the drape over the table"]
+    needs: [scripted controller or teleoperation demonstrations (i4h ships teleop only)]
+    i4h: {workflow: spread_tablecloth_h2, mode: teleop, specialty: hospital-automation-robotics}
+    source: i4h spread_tablecloth_h2

@@ -56,6 +56,8 @@ tasks:
     status: ready
     oracle: place_sterile
     summary: Place an instrument on the Mayo tray without any gripper link entering the sterile no-go volume over the operating table.
+    description: >-
+      Place the named instrument on the Mayo tray. No gripper point may enter the 3-D sterile no-go volume over the operating table at any step.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -76,6 +78,8 @@ tasks:
     status: ready
     oracle: reconcile
     summary: The surgeon hands back one or two used instruments in turn; each goes back to its rack slot until the count is complete.
+    description: >-
+      The surgeon hands back one or two used instruments in turn. Each goes back to its own rack slot until the count is complete.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:

@@ -55,6 +55,57 @@ cameras:
     target: [23.75, -18.40, 0.88]
     resolution: [640, 360]
     fov_deg: 55
+  ceiling:                           # top-down view from the theatre lamp: the whole field, table and people
+    pos: [23.55, -17.85, 3.05]
+    target: [23.60, -18.30, 0.90]
+    resolution: [640, 360]
+    fov_deg: 78
 receiver:
-  extend: [0.04, 0.0, -0.08]
+  extend: [0.06, 0.0, 0.04]        # receiving palm ~1.06 m: forearm forward, within the surgeon's reach
   handle_frac: 0.86
+# Skinned people from the Isaac People library (paths relative to $ISAAC_ASSET_ROOT/Isaac/People/Characters).
+# heading_deg is the direction the person faces (0 = +X). pose: idle | hands_on_field | anaesthetist | supine
+# | reach_receiver (right arm follows the receiver hand every step).
+# attire: surgeon | scrub_nurse | anaesthetist | patient repaints the character for theatre (humans/attire.py).
+humans:
+  surgeon:
+    character: original_male_adult_medical_01/male_adult_medical_01.usd
+    attire: surgeon
+    pos: [23.86, -18.93, 0.0]
+    heading_deg: 180
+    pose: reach_receiver
+    wrist_offset: [0.06, 0.0, 0.0]
+    # receiving palm in the surgeon's frame: 0.24 m forward, 0.33 m to the right, 1.06 m up (elbow bent ~100 deg,
+    # forearm forward, palm up). The hand stays on the field until the robot is on its way, then reaches out.
+    receive: {forward: 0.24, right: 0.33, height: 1.06, outward_deg: 15.0}
+  scrub_nurse:
+    character: F_Medical_01/F_Medical_01.usd
+    attire: scrub_nurse
+    pos: [24.55, -17.55, 0.0]
+    heading_deg: -120
+    pose: idle
+  anaesthetist:
+    character: M_Medical_01/M_Medical_01.usd
+    attire: anaesthetist
+    pos: [23.05, -20.55, 0.0]
+    heading_deg: 90
+    pose: anaesthetist
+  patient:
+    character: original_female_adult_business_02/female_adult_business_02.usd
+    attire: patient
+    pos: [23.08, -18.35, 0.98]
+    heading_deg: 90
+    roll_deg: -90
+    pose: supine
+hide_objects: [surgeon]
+# Graspable procedural instruments (scrubbench/scenes/props.py) resting in a holder cup.
+extra_instruments:
+  syringe:
+    builder: syringe
+    params: {cap_len: 0.028, barrel_len: 0.085, barrel_r: 0.0085, plunger_len: 0.042, mass: 0.022}
+    holder:
+      parent: instrument_table
+      pos: [-0.19, -0.35, 0.78]     # front corner past the scalpel: clear of the Mayo stand (was +0.33, behind it)
+      params: {inner: [0.022, 0.022], height: 0.04, base: 0.006}
+    stations: [mayo_tray, sharps_container]
+    pretty: syringe          # WardZero mannequin; its hand site still defines the receiver

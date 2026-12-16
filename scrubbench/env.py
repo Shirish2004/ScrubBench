@@ -1,13 +1,12 @@
 import numpy as np
 
-from scrubbench.embodiments.piper import HOME
 from scrubbench.humans.receiver import HOLDING, ReceiverConfig, SurgeonReceiver
 from scrubbench.log import log
 from scrubbench.tasks import predicates
 from scrubbench.tasks.params import sample_params
 from scrubbench.utils.se3 import angle_between, axis_angle, make_T, mat_to_quat_wxyz
 
-STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container"}
+STATION_FOR = {"sort": "cleaning_baskets", "sharps": "sharps_container", "take_back_sharps": "sharps_container"}
 REST_LIFT = 0.002
 
 
@@ -20,12 +19,13 @@ def pose7(T):
 
 
 class ScrubEnv:
-    def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True, world=None):
+    def __init__(self, app, task, cameras=("scene", "wrist"), rebuild=False, governor=True, world=None, annotators=()):
         from scrubbench.sim.world import SimWorld
 
         self.task = task
         self.station = station_for(task)
-        self.world = world or SimWorld(app, cameras=cameras, rebuild=rebuild, governor=governor, station=self.station)
+        self.world = world or SimWorld(app, layout=task.layout or "theatre_piper", cameras=cameras, rebuild=rebuild,
+                                       governor=governor, station=self.station, annotators=annotators)
         self.layout = self.world.layout
         self.lengths = {n: self.layout.instrument(n).length for n in self.world.names}
         self.hz = self.world.control_hz
@@ -47,9 +47,10 @@ class ScrubEnv:
         self.subtask = 0
         self.intervention = False
         w = self.world
+        self.domain_randomization = w.randomize(np.random.default_rng([seed, 7]))
         for n in w.names:
             w.set_instrument_pose(n, self.rest_T[n])
-        w.reset_robot(HOME, 1.0)
+        w.reset_robot(w.home, 1.0)
         recv_T = self.layout.receiving_T()
         recv_T[:3, 3] += np.asarray(self.params.get("receiver_offset", np.zeros(3)))
         self.receiver = SurgeonReceiver(base_T=recv_T, finger_dir=self.layout.receiver_finger_dir(),
@@ -58,10 +59,18 @@ class ScrubEnv:
                                                            handle_frac=self.layout.cfg["receiver"]["handle_frac"]))
         self.receiver.motion = self.params.get("receiver_motion")
         self.receiver.withdraw = None
+        # the surgeon works on the field and only holds a hand out when there is something to pass
+        fp = w.human_field_palm() if hasattr(w, "human_field_palm") else None
+        if fp is not None and "receive" in self.layout.cfg.get("humans", {}).get("surgeon", {}):
+            self.receiver.field_p = fp
+            offers = bool(self.params.get("in_hand"))
+            self.receiver.want = offers
+            self.receiver.extend = 1.0 if offers else 0.0
+        self.retracted = False
         for name in self.params.get("in_hand", [])[:1]:
             self.offer_to_receiver(name)
         for _ in range(12):
-            w.set_targets(HOME, 1.0)
+            w.set_targets(w.home, 1.0)
             self._advance()
         self.t = 0
         return self.observe()
@@ -93,7 +102,8 @@ class ScrubEnv:
 
     def robot_holding(self, insts=None):
         insts = insts or self.world.instruments_T()
-        if self.world.gripper_opening() > 0.92:
+        opening = self.world.gripper_opening()
+        if opening > 0.92:
             return ""
         tcp = self.world.tcp_T()[:3, 3]
         best, bd = "", 1e9
@@ -103,7 +113,12 @@ class ScrubEnv:
             d = np.linalg.norm(a + s * z - tcp)
             if d < bd:
                 best, bd = n, d
-        return best if bd < 0.022 else ""
+        if not best or bd >= 0.022:
+            return ""
+        # the gripper must be commanded closed, not merely part-open around the instrument during an approach
+        w = self.world
+        commanded = w.emb.opening_from(w.q_target[w.finger_idx])
+        return best if commanded < 0.35 else ""
 
     def _advance(self, hold_extra=None):
         hold = {}
@@ -113,15 +128,8 @@ class ScrubEnv:
         if hold_extra:
             hold.update(hold_extra)
         self.world.step(hold=hold)
-        self.world.set_glove(self._glove_T(), self.receiver.closure)
-
-    def _glove_T(self):
-        T = self.receiver.hand_T().copy()
-        f = self.layout.receiver_finger_dir()
-        up = np.array([0.0, 0.0, 1.0])
-        x = np.cross(up, f)
-        T[:3, :3] = np.stack([x, np.cross(up, x), up], axis=1)
-        return T
+        self.world.set_human_reach(self.receiver.hand_T()[:3, 3], None, self.receiver.closure,
+                                   extend=self.receiver.extend if self.receiver.field_p is not None else 1.0)
 
     def step(self, q_arm, opening):
         w = self.world
@@ -129,6 +137,13 @@ class ScrubEnv:
         insts = w.instruments_T()
         holding = self.robot_holding(insts)
         prev_state = self.receiver.state
+        rec = self.receiver
+        if rec.field_p is not None:
+            if holding and not rec.want and not self.retracted:
+                rec.want = True                       # the robot has the instrument: hold the hand out for it
+            if rec.state == HOLDING and not holding and self.task.oracle in ("handover", "handover_recover") \
+                    and np.linalg.norm(w.tcp_T()[:3, 3] - rec.hand_T()[:3, 3]) > 0.10:
+                rec.want, self.retracted = False, True   # got it, robot clear: back to the field with it
         self.receiver.step(insts, self.lengths, holding)
         if prev_state != "closing" and self.receiver.state == "closing":
             d, a, tip = self.receiver.presentation_errors(insts[self.receiver.held], self.lengths[self.receiver.held],
@@ -187,6 +202,7 @@ class ScrubEnv:
         }
         if images:
             obs["images"] = w.images()
+            obs["annotations"] = w.annotations()
         return obs
 
     def privileged(self):
@@ -196,6 +212,8 @@ class ScrubEnv:
             "receiver_pose": pose7(self.receiver.hand_T()),
             "receiver_closure": np.float32(self.receiver.closure),
             "robot_holding": self.world.names.index(self.holding_prev) if self.holding_prev else -1,
+            "human_palm": np.asarray(self.world.human_palms().get("surgeon", np.full(3, np.nan)), np.float32),
+            "robot_tcp": pose7(self.world.tcp_T()),
         }
 
     def evaluate(self):

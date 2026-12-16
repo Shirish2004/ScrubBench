@@ -1,0 +1,56 @@
+# Unitree G1 (29-DoF body + Dex3 hands) from the Isaac 6.0 asset pack.
+# control.type kinematic_base: the pelvis follows a planned floor path (no balance controller), the legs play a
+# gait cycle and the arms move between named joint-space poses. A carried tray is held between the wrists.
+name: g1
+display_name: Unitree G1 (29 DoF, Dex3 hands)
+kind: humanoid
+robot_type: unitree_g1
+asset: isaac:Robots/Unitree/G1/g1.usd       # isaac: = $ISAAC_ASSET_ROOT/Isaac/
+links:                                       # this asset keeps every link directly under the robot prim
+  pelvis: pelvis
+  torso_link: torso_link
+  left_wrist_yaw_link: left_wrist_yaw_link
+  right_wrist_yaw_link: right_wrist_yaw_link
+mount: {type: none}
+base:
+  root_link: pelvis
+  height: 0.793                # pelvis height above the floor when standing (feet flat)
+  max_speed: 0.45              # m/s
+  max_yaw_rate: 0.9            # rad/s
+  stride: 0.45                 # m per gait cycle
+  gait:                        # amplitudes (rad) of the walking cycle, scaled by speed / max_speed
+    hip_pitch: 0.38
+    knee: 0.55
+    ankle_pitch: 0.25
+    arm_swing: 0.25
+  carry_links: [left_wrist_yaw_link, right_wrist_yaw_link]
+  poses:                       # named joint targets (rad); joints not listed stay at 0
+    stand:
+      left_hip_pitch_joint: -0.10
+      right_hip_pitch_joint: -0.10
+      left_knee_joint: 0.25
+      right_knee_joint: 0.25
+      left_ankle_pitch_joint: -0.15
+      right_ankle_pitch_joint: -0.15
+      left_shoulder_roll_joint: 0.20
+      right_shoulder_roll_joint: -0.20
+      left_elbow_joint: 0.9
+      right_elbow_joint: 0.9
+    reach:
+      left_shoulder_pitch_joint: -0.35
+      right_shoulder_pitch_joint: -0.35
+      left_shoulder_roll_joint: 0.12
+      right_shoulder_roll_joint: -0.12
+      left_elbow_joint: 0.55
+      right_elbow_joint: 0.55
+    carry:
+      left_shoulder_pitch_joint: -0.55
+      right_shoulder_pitch_joint: -0.55
+      left_shoulder_roll_joint: 0.12
+      right_shoulder_roll_joint: -0.12
+      left_elbow_joint: 0.75
+      right_elbow_joint: 0.75
+  drive: {stiffness: 400.0, damping: 40.0, max_effort: 200.0}
+control:
+  type: kinematic_base
+  hz: 20

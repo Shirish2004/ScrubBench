@@ -36,10 +36,22 @@ class SurgeonReceiver:
     t: int = 0
     accept_after: int = 0
     log: list = field(default_factory=list)
+    # Reaching out: the hand rests on the field (``field_p``) and moves to the receiving point when ``want`` is
+    # set, with a minimum-jerk profile over ``reach_steps``; it goes back the same way (holding what it took).
+    field_p: np.ndarray = None
+    want: bool = True
+    extend: float = 1.0
+    reach_steps: int = 26
+
+    def _s(self):
+        e = float(np.clip(self.extend, 0.0, 1.0))
+        return e * e * e * (10 - 15 * e + 6 * e * e)
 
     def hand_T(self, t=None):
         t = self.t if t is None else t
         p = self.base_T[:3, 3] + self.offset
+        if self.field_p is not None:
+            p = np.asarray(self.field_p, float) + self._s() * (p - np.asarray(self.field_p, float))
         if self.motion:
             a, per, ph, ax = self.motion["amp"], self.motion["period_steps"], self.motion["phase"], self.motion["axis"]
             p = p + a * np.sin(2 * np.pi * t / per + ph) * np.asarray(ax)
@@ -69,9 +81,16 @@ class SurgeonReceiver:
         self.held, self.state, self.closure, self.closed_at = name, HOLDING, 1.0, self.t - 1
         self.hold_rel = np.linalg.inv(self.hand_T()) @ inst_T
 
+    @property
+    def extended(self):
+        return self.field_p is None or self.extend >= 1.0
+
     def step(self, instruments, lengths, robot_holding):
         self.t += 1
-        if self.state == AWAIT and not self.withdrawn() and self.t >= self.accept_after:
+        if self.field_p is not None:
+            d = 1.0 / max(self.reach_steps, 1)
+            self.extend = min(1.0, self.extend + d) if self.want else max(0.0, self.extend - d)
+        if self.state == AWAIT and self.extended and not self.withdrawn() and self.t >= self.accept_after:
             ok = None
             for name, T in instruments.items():
                 d, a, _ = self.presentation_errors(T, lengths[name])

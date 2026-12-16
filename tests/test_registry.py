@@ -14,7 +14,8 @@ def test_ready_tasks_have_oracle_and_success():
     ready = registry.ready()
     assert ready
     for t in ready:
-        assert t.oracle and t.success and t.instruments
+        # instruments, an i4h workflow, or (humanoid track) a carried object such as the tray
+        assert t.oracle and t.success and (t.instruments or t.i4h.get("workflow") or t.track == "D"), t.id
 
 
 def test_lookup_by_slug_and_name():

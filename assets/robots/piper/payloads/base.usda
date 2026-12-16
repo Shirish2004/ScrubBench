@@ -4,7 +4,7 @@
         string creator = "URDF USD Converter v0.3.2"
     }
     defaultPrim = "piper"
-    doc = """Generated from Composed Stage of root layer /media/protomate/Volume/shirish/Phd/example_agilex/piper_description/urdf/piper_description/.asset-transformer-3_t7ys66/payloads/base.usd
+    doc = """Generated from Composed Stage of root layer /media/protomate/Volume/shirish/Phd/ScrubBench/build/piper_import/piper_description/.asset-transformer-amaeaa8u/payloads/base.usd
 """
     endTimeCode = 1000000
     kilogramsPerUnit = 1
@@ -258,14 +258,6 @@ def Xform "piper" (
                                                 quatd xformOp:orient = (1, 0, 0, 0)
                                                 double3 xformOp:scale = (1, 1, 1)
                                                 double3 xformOp:translate = (0, 0, 0)
-                                                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-                                            }
-
-                                            def Xform "gripper_center"
-                                            {
-                                                quatf xformOp:orient = (-0.70710546, 0, 0.7071081, 0)
-                                                float3 xformOp:scale = (1, 1, 1)
-                                                double3 xformOp:translate = (0, 0, 0.1358)
                                                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
                                             }
                                         }

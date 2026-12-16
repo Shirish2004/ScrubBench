@@ -14,6 +14,9 @@ class Motion:
         self.opening = float(opening)
         self.dt = 1.0 / hz
         self.lin_speed, self.ang_speed, self.joint_speed = lin_speed, ang_speed, joint_speed
+        self.checker = None          # oracles.collision.Checker: joint moves are planned around obstacles
+        self.sync = None             # callable refreshing the checker (instrument poses, held object)
+        self.log = None              # callable(event, detail)
 
     def tcp(self):
         return self.base_T @ self.kin.fk(self.q)
@@ -89,29 +92,90 @@ class Motion:
         for _ in range(settle):
             yield self.command()
 
+    def free_solve(self, T_goal):
+        """IK solution of T_goal (first of a candidate list) clear of obstacles; else the one with most clearance."""
+        cands = T_goal if isinstance(T_goal, (list, tuple)) else [T_goal]
+        best = None
+        for T in cands:
+            q = self.solve(T, strict=False, wide=True)
+            if q is None:
+                continue
+            c = self.checker.clearance(q)[0]
+            if c > self.checker.margin:
+                return q
+            if best is None or c > best[1]:
+                best = (q, c)
+        return None if best is None else best[0]
+
+    def joint_path(self, q_goal):
+        """Waypoints from the current joints to q_goal around obstacles (straight when nothing is in the way)."""
+        q0 = self.q.copy()
+        if self.checker is None:
+            return [q0, q_goal]
+        if self.sync:
+            self.sync()
+        ch = self.checker
+        path = ch.plan(q0, q_goal, self.kin.lower, self.kin.upper)
+        if path is None:
+            # The goal itself may touch what it is meant to touch (the receiving hand, the instrument to grasp) or
+            # the start may be in contact (fingers still round an instrument). Plan around everything else rather
+            # than falling back to a blind straight line through the rack: ignore what blocks the two ends.
+            ends = {ch.clearance(q)[1] for q in (q0, q_goal) if not ch.free(q)}
+            if ends:
+                saved = set(ch.ignore)
+                ch.ignore = saved | ends
+                try:
+                    path = ch.plan(q0, q_goal, self.kin.lower, self.kin.upper, seed=1)
+                finally:
+                    ch.ignore = saved
+                if path is not None and self.log:
+                    self.log("replanned", f"{len(path) - 2} via points; ends touch {', '.join(sorted(ends))}")
+                    return path
+        if path is None:
+            if self.log:
+                c, who = self.checker.clearance(q_goal)
+                self.log("plan_failed", f"no collision-free joint path (goal clearance {c * 1000:.0f} mm to {who})")
+            return [q0, q_goal]
+        if len(path) > 2 and self.log:
+            self.log("replanned", f"{len(path) - 2} via points around obstacles")
+        return path
+
     def move_j(self, target, duration=None, settle=3, speed=None):
         T_goal = target() if callable(target) else target
-        q_goal = self.solve(T_goal, wide=True)
-        q0 = self.q.copy()
-        span = np.max(np.abs(q_goal - q0))
-        n = max(2, int(np.ceil((duration or span / (speed or self.joint_speed)) / self.dt)))
-        for i in range(1, n + 1):
-            s = i / n
-            s = s * s * (3 - 2 * s)
-            self.q = q0 + s * (q_goal - q0)
-            yield self.command()
+        if self.checker is not None:
+            if self.sync:
+                self.sync()
+            q_goal = self.free_solve(T_goal)
+            if q_goal is None:
+                q_goal = self.solve(T_goal, wide=True)
+        else:
+            q_goal = self.solve(T_goal, wide=True)
+        path = self.joint_path(q_goal)
+        spans = [np.max(np.abs(b - a)) for a, b in zip(path[:-1], path[1:])]
+        total = max(sum(spans), 1e-6)
+        for (a, b), span in zip(zip(path[:-1], path[1:]), spans):
+            dur = (duration * span / total) if duration else span / (speed or self.joint_speed)
+            n = max(2, int(np.ceil(dur / self.dt)))
+            for i in range(1, n + 1):
+                s = i / n
+                if len(path) == 2:
+                    s = s * s * (3 - 2 * s)
+                self.q = a + s * (b - a)
+                yield self.command()
+        self.q = q_goal.copy()
         for _ in range(settle):
             yield self.command()
 
     def move_q(self, q_goal, duration=None, settle=3):
         q_goal = np.asarray(q_goal, float)
-        q0 = self.q.copy()
-        n = max(2, int(np.ceil((duration or np.max(np.abs(q_goal - q0)) / self.joint_speed) / self.dt)))
-        for i in range(1, n + 1):
-            s = i / n
-            s = s * s * (3 - 2 * s)
-            self.q = q0 + s * (q_goal - q0)
-            yield self.command()
+        path = self.joint_path(q_goal)
+        for a, b in zip(path[:-1], path[1:]):
+            n = max(2, int(np.ceil((duration or np.max(np.abs(b - a)) / self.joint_speed) / self.dt)))
+            for i in range(1, n + 1):
+                s = i / n
+                s = s * s * (3 - 2 * s)
+                self.q = a + s * (b - a)
+                yield self.command()
         for _ in range(settle):
             yield self.command()
 

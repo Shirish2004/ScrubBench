@@ -1,6 +1,5 @@
 import numpy as np
 
-from scrubbench.embodiments.piper import HOME
 from scrubbench.oracles import grasps
 from scrubbench.oracles.motion import Motion, PlanError
 from scrubbench.utils.se3 import axis_angle, make_T
@@ -15,6 +14,115 @@ class Skills:
         self.lay = env.layout
         self.m = Motion(self.w.kin, self.w.base_T, self.w.q_arm(), opening=1.0, hz=env.hz, joint_speed=0.9, lin_speed=0.16)
         self.bp = self.w.base_T[:3, 3]
+        self.target = None            # instrument being picked: the gripper may touch it
+        self._setup_collision()
+
+    # ---- collision avoidance -------------------------------------------------------------------
+    def _setup_collision(self):
+        from scrubbench.embodiments import piper
+        from scrubbench.oracles import collision
+
+        names = list(self.env.lengths)
+        self.radii = {n: max(self.lay.instrument(n).width, self.lay.instrument(n).thickness) / 2 + 0.002 for n in names}
+        stroke = getattr(piper, "FINGER_STROKE", 0.035)
+        cam = self.lay.cfg.get("cameras", {}).get("wrist", {})
+        extras = [(cam["offset"], 0.022)] if "offset" in cam and "link" in cam else []   # wrist camera body
+        self.robot_model = collision.RobotModel(self.w.kin, self.w.base_T, stroke, extras=extras)
+        self.checker = collision.Checker(self.robot_model, collision.World())
+        self.m.checker = self.checker
+        self.m.sync = self.sync_collision
+        self.m.log = lambda ev, detail: self.env.events.append((self.env.t, ev, detail))
+        self.sync_collision()
+
+    def sync_collision(self):
+        """Refresh obstacles from the simulator: instrument poses, the instrument in the gripper, the opening."""
+        from scrubbench.oracles import collision
+
+        insts = self.w.instruments_T()
+        held = self.env.robot_holding(insts)
+        world = collision.scene_world(self.lay, insts, self.env.lengths, self.radii, self.lay.cfg.get("humans"))
+        arm = self.w.human_arm_segments("surgeon") if hasattr(self.w, "human_arm_segments") else None
+        if arm:                                       # the receiving arm up to the wrist; the palm stays free
+            sh, el, wr = arm                          # gown sleeves are loose: upper arm 85 mm, forearm 55 mm
+            mid = (el + wr) / 2
+            world.add_capsule("person:surgeon:upper_arm", sh, el, 0.085)
+            world.add_capsule("person:surgeon:forearm", el, mid, 0.055)
+            # Distal forearm and the gloved hand: the robot must stay out; the instrument's handle is meant to
+            # land here (names ending ":hand" are exempt for the held instrument only).
+            world.add_capsule("person:surgeon:wrist:hand", mid, wr, 0.05)
+            palm = self.w.human_palms().get("surgeon")
+            if palm is not None:
+                collision.hand_box(world, "person:surgeon:hand", wr, palm)
+        self.checker.world = world
+        self.checker.opening = self.m.opening
+        ignore = set()
+        if held:
+            rel = np.linalg.inv(self.w.tcp_T()) @ insts[held]
+            self.checker.held = (rel, self.env.lengths[held], self.radii[held])
+            ignore.add(f"inst:{held}")
+        else:
+            self.checker.held = None
+        if self.target:                  # the instrument being grasped (from the rack or a hand) may be touched
+            ignore.add(f"inst:{self.target}")
+        self.checker.ignore = ignore
+
+    def approach_opening(self, name):
+        """Open the fingers only as far as the instrument needs, so they stay clear of the next slot."""
+        from scrubbench.embodiments import piper
+
+        I = self.lay.instrument(name)
+        stroke = getattr(piper, "FINGER_STROKE", 0.035)
+        return float(np.clip((I.thickness / 2 + 0.012) / stroke, 0.55, 1.0))
+
+    def rack_grasp(self, name, zg, opening):
+        """Side grasp of an upright instrument whose approach and final pose keep clear of the other instruments."""
+        T = self.inst(name)
+        self.target = name
+        self.sync_collision()
+        ch = self.checker
+        I = self.lay.instrument(name)
+        flat = I.thickness < 0.5 * I.width       # scalpel handle, needle driver: must be pinched across the thin axis
+        thin = np.array([T[0, 1], T[1, 1], 0.0])
+        thin = thin / max(np.linalg.norm(thin), 1e-9)
+        best = None
+        for pitch in (0.0, 20.0, 35.0, 50.0):
+            yaws = [0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0]
+            if flat:                                  # the yaw that lines the closing axis up with the thin axis
+                y0 = grasps.side_grasp(T, zg, self.bp, pitch_deg=pitch)[0][:3, 1]
+                ang = np.degrees(np.arctan2(np.cross(y0, thin)[2], y0 @ thin))
+                for a in (ang, ang - 180.0 * np.sign(ang)):
+                    if abs(a) <= 75 and round(a, 1) not in yaws:
+                        yaws.insert(0, round(a, 1))
+            for dyaw in yaws:
+                for G in grasps.side_grasp(T, zg, self.bp, pitch_deg=pitch):
+                    g = G[:3, 3].copy()
+                    Gy = G.copy()
+                    Gy[:3, :3] = axis_angle([0, 0, 1], np.radians(dyaw)) @ G[:3, :3]
+                    Gy[:3, 3] = g
+                    q = self.m.solve(Gy, strict=False)
+                    if q is None or self.m.solve(grasps.offset(Gy, world=[0, 0, 0.14]), q0=q, strict=False) is None:
+                        continue                       # the instrument must also come straight up out of its slot
+                    c = ch.clearance(q, opening=opening)[0]
+                    for d in (0.03, 0.06, 0.09):
+                        qp = self.m.solve(grasps.offset(Gy, local=[0, 0, -d]), q0=q, strict=False)
+                        c = min(c, ch.clearance(qp, opening=opening)[0] if qp is not None else -1.0)
+                    score = c - 0.0004 * abs(dyaw) - 0.0003 * pitch
+                    if flat:
+                        mis = np.degrees(np.arccos(np.clip(abs(Gy[:3, 1] @ thin), 0, 1)))
+                        if mis > 12:
+                            continue                   # an edge-on pinch of a flat handle slips
+                        score -= 0.001 * mis
+                    if best is None or score > best[0]:
+                        best = (score, Gy, c, pitch, dyaw)
+                if best is not None and best[2] > 0.012 and best[3] == pitch:
+                    break
+            if best is not None and best[2] > 0.012:
+                break
+        if best is None:
+            return self.m.pick(grasps.side_grasp(T, zg, self.bp, pitch_deg=0))
+        self.env.events.append((self.env.t, "grasp_choice", f"{name} pitch {best[3]:.0f} yaw {best[4]:+.0f} "
+                                                              f"clearance {best[2] * 1000:.0f} mm"))
+        return best[1]
 
     def inst(self, name):
         return self.w.instrument_T(name)
@@ -29,7 +137,7 @@ class Skills:
         self.env.subtask = k
 
     def home(self):
-        yield from self.m.move_q(HOME, settle=4)
+        yield from self.m.move_q(self.w.home, settle=4)
 
     def pick_from_rack(self, name, attempts=3, site=False):
         for k in range(attempts):
@@ -37,8 +145,13 @@ class Skills:
             T = self.inst(name)
             z0 = T[2, 3]
             zg = (self.lay.instrument(name).grasp_site if site else self.zg(name)) + 0.006 * k
-            G = self.m.pick(grasps.side_grasp(T, zg, self.bp, pitch_deg=0))
+            o = self.approach_opening(name)
+            G = self.rack_grasp(name, zg, o)
+            # narrow the fingers only at the pre-grasp pose, clear of the rack: closing them while still next to
+            # an instrument just put back would catch it (H-08)
             yield from self.m.move_j(grasps.offset(G, local=[0, 0, -0.09]))
+            if abs(self.m.opening - o) > 1e-3:
+                yield from self.m.grip(o, 6)
             yield from self.m.move_l(grasps.offset(G, local=[0, 0, 0.004 * k]), speed=0.1)
             yield from self.m.grip(CLOSED, 14 + 4 * k)
             yield from self.m.hold(6)
@@ -55,6 +168,7 @@ class Skills:
             raise PlanError(f"could not lift the {name} out of the rack")
         yield from self.m.move_l(grasps.offset(G, world=[0, 0, 0.14]), speed=0.12)
         yield from self.m.move_l(grasps.offset(G, world=[0, 0, 0.16], local=[0, 0, -0.08]), speed=0.12, strict=False)
+        self.target = None
 
     def _palm(self):
         return self.env.receiver.hand_T()[:3, 3]
@@ -70,16 +184,9 @@ class Skills:
         hf = self.env.receiver.cfg.handle_frac
         rel = self.rel(name)
         palm0 = self._palm()
-        P = self.m.pick(grasps.presentation_candidates(palm0, self.lay.receiver_finger_dir(), L, hf, rel))
+        hf = min(hf + 0.07, 0.95)       # lay the handle into the palm near its ring end: more room for the gripper
+        P, back = self.presentation_plan(name, palm0, L, hf, rel)
         tb = self._toward_base(palm0)
-        back = None
-        for k, up in ((0.08, 0.02), (0.07, -0.02), (0.10, 0.0), (0.05, 0.04), (0.04, -0.03)):
-            cand = tb * k + np.array([0, 0, up])
-            if self.m.solve(grasps.offset(P, world=cand), strict=False, wide=True) is not None:
-                back = cand
-                break
-        if back is None:
-            back = np.zeros(3)
         yield from self.m.move_j(grasps.offset(P, world=back), speed=0.55)
         corr = np.zeros(3)
         shifted = lambda: grasps.offset(P, world=self._palm() - palm0 + corr)
@@ -98,7 +205,7 @@ class Skills:
                     yield self.m.command()
                 yield from self.m.move_l(shifted, speed=0.1, track=True, settle=0)
                 continue
-            hp = rec.handle_point(self.inst(name), L)
+            hp = (self.inst(name) @ np.array([0.0, 0.0, hf * L, 1.0]))[:3]
             err = self._palm() - hp
             corr += gain * np.clip(err, -0.01, 0.01)
             q = self.m.solve(shifted(), strict=False)
@@ -110,7 +217,44 @@ class Skills:
         self.phase(5)
         yield from self.m.hold(3)
         yield from self.m.grip(OPEN, 10)
+        # back straight off along the approach axis so the open fingers slide off the instrument, then leave
+        yield from self.m.move_l(lambda: grasps.offset(self.m.tcp(), local=[0, 0, -0.07]), speed=0.08, strict=False)
         yield from self.m.move_l(lambda: grasps.offset(self.m.tcp(), world=back + tb * 0.04), speed=0.15, strict=False)
+
+    def presentation_plan(self, name, palm, L, hf, rel):
+        """Presentation pose and approach offset whose final pose and straight approach keep the gripper, wrist
+        camera and arm clear of the surgeon's body and receiving arm (only the palm may be touched)."""
+        self.sync_collision()
+        ch = self.checker
+        f = self.lay.receiver_finger_dir()
+        tb = self._toward_base(palm)
+        side = np.cross([0.0, 0.0, 1.0], f)
+        cands = grasps.presentation_candidates(palm, f, L, hf, rel)
+        backs = [tb * 0.08 + [0, 0, 0.02], f * 0.08 + [0, 0, 0.03], (tb + f) / np.linalg.norm(tb + f) * 0.08 + [0, 0, 0.02],
+                 np.array([0, 0, 0.09]), side * 0.07 + [0, 0, 0.04], -side * 0.07 + [0, 0, 0.04],
+                 tb * 0.05 + [0, 0, -0.02]]
+        scored = []
+        for ci, P in enumerate(cands):                 # fast pass: clearance of every reachable presentation
+            q = self.m.solve(P, strict=False)
+            if q is not None:
+                scored.append((ch.clearance(q)[0] - 0.0002 * ci, ci, P, q))
+        scored.sort(key=lambda x: -x[0])
+        best = None
+        for _, ci, P, q in scored[:6]:
+            c_end = ch.clearance(q)[0]
+            for bi, b in enumerate(backs):
+                qb = self.m.solve(grasps.offset(P, world=b), q0=q, strict=False)
+                if qb is None:
+                    continue
+                c = min(c_end, min(ch.clearance(qb + s * (q - qb))[0] for s in np.linspace(0, 1, 6)))
+                score = c - 0.002 * ci - 0.001 * bi
+                if best is None or score > best[0]:
+                    best = (score, P, np.asarray(b, float), c)
+        if best is None:
+            P = self.m.pick(cands)
+            return P, tb * 0.08
+        self.env.events.append((self.env.t, "presentation_choice", f"{name} clearance {best[3] * 1000:.0f} mm"))
+        return best[1], best[2]
 
     def reach(self, T):
         return self.m.solve(T, strict=False, wide=True) is not None
@@ -118,12 +262,17 @@ class Skills:
     def slot_poses(self, name, rel, pre=0.07):
         slot = self.env.rest_T[name]
         out = []
-        for yaw in (0.0, np.pi):
-            S = grasps.offset(slot @ make_T(axis_angle([0, 0, 1], yaw)), world=[0, 0, 0.012]) @ np.linalg.inv(rel)
-            out.append((grasps.offset(S, world=[0, 0, pre]), S))
+        # exact slot yaw first (both ways round), then small turns about the instrument axis: an instrument that
+        # shifted in the gripper when the surgeon let go still goes in, the slot corrections square it up
+        for dy in (0.0, 12.0, -12.0, 25.0, -25.0):
+            for yaw in (0.0, np.pi):
+                S = grasps.offset(slot @ make_T(axis_angle([0, 0, 1], yaw + np.radians(dy))), world=[0, 0, 0.004]) \
+                    @ np.linalg.inv(rel)
+                out.append((grasps.offset(S, world=[0, 0, pre]), S))
         return out
 
     def take_from_hand(self, name, timeout=120, then_slot=True):
+        self.target = name
         self.phase(6)
         T = self.inst(name)
         zg = self.zg(name)
@@ -141,7 +290,10 @@ class Skills:
                     xg = sgn * zi
                     R = np.stack([xg, np.cross(zg_w, xg), zg_w], axis=1)
                     G = make_T(R, (T @ np.array([0, 0, zg, 1.0]))[:3]) @ make_T(axis_angle([1, 0, 0], np.radians(pitch)))
-                    cands.append((-(G[:3, 2] @ app) + 0.01 * abs(pitch), G))
+                    # close across the instrument's y axis, as the rack picks do: the other way pinches flexible
+                    # instruments (tweezer arms) flat and they swing out when the surgeon lets go (H-05)
+                    across = 1.0 - abs(G[:3, 1] @ T[:3, 1])
+                    cands.append((-(G[:3, 2] @ app) + 0.01 * abs(pitch) + 0.8 * across, G))
         cands.sort(key=lambda c: c[0])
         for _, G in cands[:48]:
             if not (self.reach(G) and self.reach(grasps.offset(G, world=back))):
@@ -166,6 +318,7 @@ class Skills:
             yield self.m.command()
         yield from self.m.hold(4)
         yield from self.m.move_l(grasps.offset(G, world=back), speed=0.12)
+        self.target = None               # from here it is the held instrument, carried by the gripper
 
     def return_to_slot(self, name, corrections=3):
         self.phase(7)
@@ -186,6 +339,17 @@ class Skills:
         yield from self.m.grip(OPEN, 10)
         yield from self.m.hold(4)
         yield from self.back_out(G, dist=0.07, up=0.03)
+        yield from self.clear_rack()
+
+    def clear_rack(self, margin=0.06):
+        """Rise straight up until the fingers are above the tops of the racked instruments, so the next move
+        cannot sweep through the rack (M-06 knocked instruments over when it left from slot height)."""
+        top = max(self.lay.slot_T(n)[2, 3] + self.lay.instrument(n).length for n in self.w.names
+                  if n in self.lay.instruments())
+        T = self.m.tcp()
+        low = T[2, 3] - 0.05                     # fingertips hang ~5 cm below the TCP at worst
+        if low < top + margin:
+            yield from self.m.move_l(grasps.offset(T, world=[0, 0, top + margin - low]), speed=0.1, strict=False)
 
     def feasible(self, cands, approaches, min_down=0.0):
         cands = sorted((c for c in cands if -c[2, 2] >= min_down), key=lambda c: c[2, 2])
@@ -200,9 +364,27 @@ class Skills:
         yield from self.m.move_l(grasps.offset(T, local=[0, 0, -dist]), speed=0.06, strict=False)
         yield from self.m.move_l(grasps.offset(self.m.tcp(), world=[0, 0, up]), speed=0.12, strict=False)
 
-    def place_on(self, name, point, clearance=0.045, lift=0.06, axis=None, axis_tol_deg=20.0):
+    def release_and_back_out(self, name, P, dist=0.06, up=0.05):
+        """Open just enough to free the instrument, slide the fingers off along the approach axis, and make sure
+        the instrument stayed where it was put (ring handles can catch on a finger); retry wider if it moved."""
+        before = self.inst(name)[:3, 3].copy()
+        yield from self.m.grip(self.approach_opening(name), 10)
+        yield from self.m.hold(6)
+        yield from self.m.move_l(grasps.offset(P, local=[0, 0, -dist]), speed=0.05, strict=False)
+        moved = np.linalg.norm(self.inst(name)[:3, 3] - before)
+        if moved > 0.015:
+            self.env.events.append((self.env.t, "release_dragged", f"{name} moved {moved * 1000:.0f} mm; re-releasing"))
+            yield from self.m.grip(OPEN, 8)
+            yield from self.m.move_l(grasps.offset(self.m.tcp(), world=[0, 0, 0.02]), speed=0.04, strict=False)
+        yield from self.m.move_l(grasps.offset(self.m.tcp(), world=[0, 0, up]), speed=0.12, strict=False)
+        yield from self.m.grip(OPEN, 6)
+
+    def place_on(self, name, point, clearance=None, lift=0.06, axis=None, axis_tol_deg=20.0):
         self.phase(8)
-        L = self.lay.instrument(name).length
+        I = self.lay.instrument(name)
+        L = I.length
+        if clearance is None:          # lay it down just above the surface: no drop, no bounce
+            clearance = I.thickness / 2 + 0.008
         rel = self.rel(name)
         cands = grasps.placement_candidates(point, rel, L, clearance=clearance, yaws=24 if axis is not None else 12,
                                             rolls=24, tilts=(0.0,))
@@ -211,24 +393,29 @@ class Skills:
             cands = [c for c in cands if abs((c @ rel)[:3, 2] @ ax) >= np.cos(np.radians(axis_tol_deg))]
         P = self.feasible(cands, [[0, 0, lift]], min_down=np.sin(np.radians(10)))
         yield from self.m.move_j(grasps.offset(P, world=[0, 0, lift]), speed=0.55)
-        yield from self.m.move_l(P, speed=0.08)
-        yield from self.m.grip(OPEN, 10)
-        yield from self.m.hold(6)
-        yield from self.back_out(P)
+        yield from self.m.move_l(P, speed=0.06)
+        yield from self.release_and_back_out(name, P)
 
     def drop_tip_down(self, name, opening_point, height=0.03, lift=0.06):
         self.phase(9)
         rel = self.rel(name)
         bdir = self._toward_base(np.asarray(opening_point))
         cands = []
-        for tilt in (0.0, 15.0, 30.0):
-            for yaw in np.linspace(0, 2 * np.pi, 12, endpoint=False):
-                R = axis_angle(np.cross([0, 0, 1.0], bdir), np.radians(tilt)) @ axis_angle([0, 0, 1], yaw)
-                cands.append(make_T(R, np.asarray(opening_point) + [0, 0, height]) @ np.linalg.inv(rel))
+        for tilt in (0.0, 6.0, 12.0, 18.0, 24.0, 30.0):
+            # upright: release a little above the opening; leaning: put the tip 1.5 cm inside it first so the
+            # instrument cannot tip over the rim when it is let go
+            h = height if tilt < 7 else -0.015
+            for lean in (np.cross([0, 0, 1.0], bdir), bdir, -bdir):
+                for yaw in np.linspace(0, 2 * np.pi, 24, endpoint=False):
+                    R = axis_angle(lean, np.radians(tilt)) @ axis_angle([0, 0, 1], yaw)
+                    cands.append((tilt, make_T(R, np.asarray(opening_point) + [0, 0, h]) @ np.linalg.inv(rel)))
+                if tilt == 0.0:
+                    break
         P = None
-        for c in cands:
+        for tilt, c in cands:
             if self.reach(c) and self.reach(grasps.offset(c, world=[0, 0, lift])):
                 P = c
+                self.env.events.append((self.env.t, "drop_pose", f"{name} tilt {tilt:.0f} deg"))
                 break
         if P is None:
             raise PlanError("sharps opening unreachable with the current grasp")
@@ -328,6 +515,15 @@ def sharps(env):
     yield from s.home()
 
 
+def take_back_sharps(env):
+    """Take a used sharp (syringe) from the surgeon's hand and drop it into the sharps container."""
+    s = Skills(env)
+    name = env.params["instrument"]
+    yield from s.take_from_hand(name, then_slot=False)
+    yield from s.drop_tip_down(name, env.params["target_point"])
+    yield from s.home()
+
+
 def sort(env):
     s = Skills(env)
     for name in env.params["items"]:
@@ -341,7 +537,8 @@ def sort(env):
 
 ORACLES = {"handover": handover, "handover_recover": handover, "handover_sequence": handover_sequence,
            "handover_interrupt": handover_interrupt, "take_back": take_back, "reconcile": reconcile,
-           "place": place, "place_sterile": place, "layout": place, "sharps": sharps, "sort": sort}
+           "place": place, "place_sterile": place, "layout": place, "sharps": sharps, "sort": sort,
+           "take_back_sharps": take_back_sharps}
 
 
 def make_oracle(env):

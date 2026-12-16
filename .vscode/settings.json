@@ -1,0 +1,23 @@
+{
+    "ROS2.distro": "humble",
+    "C_Cpp.files.exclude": {
+        "**/third_party/**": true,
+        "**/.pixi/**": true,
+        "**/build/**": true
+    },
+    "files.watcherExclude": {
+        "**/third_party/**": true,
+        "**/.pixi/**": true,
+        "**/build/**": true
+    },
+    "search.exclude": {
+        "**/third_party/**": true,
+        "**/.pixi/**": true,
+        "**/build/**": true
+    },
+    "python.analysis.exclude": [
+        "**/third_party/**",
+        "**/.pixi/**",
+        "**/build/**"
+    ]
+}

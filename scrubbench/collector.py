@@ -3,7 +3,6 @@ import time
 import numpy as np
 
 from scrubbench.data.episode import EpisodeRecorder, next_index
-from scrubbench.embodiments.piper import HOME
 from scrubbench.log import log
 from scrubbench.oracles.motion import PlanError
 from scrubbench.oracles.tasks import make_oracle
@@ -25,6 +24,8 @@ def frame_from(obs, q_cmd, opening, env, instruction_id):
         "privileged.receiver_pose": priv["receiver_pose"],
         "privileged.receiver_closure": priv["receiver_closure"],
         "privileged.robot_holding": np.int16(priv["robot_holding"]),
+        "privileged.human_palm": priv["human_palm"],
+        "privileged.robot_tcp": priv["robot_tcp"],
         "subtask": np.int16(env.subtask),
         "intervention": np.int8(env.intervention),
         "timestamp": np.float32(env.t / env.hz),
@@ -45,9 +46,21 @@ class Collector:
     def _recorder(self, seed):
         env, task = self.env, self.env.task
         extra = {"params": {k: v for k, v in env.params.items() if k != "receiver_motion"},
-                 "robot": "agilex_piper", "control": "joint_position",
-                 "state_names": [f"joint{j}" for j in range(1, 7)] + ["gripper_opening"],
+                 "robot": env.world.emb.robot_type or env.world.emb.name, "embodiment": env.world.emb.name,
+                 "control": env.world.emb.control.get("type", "joint_position"),
+                 "state_names": env.world.emb.state_names,
                  "instrument_order": env.world.names}
+        from scrubbench.data import language
+
+        extra["cameras"] = language.camera_calibration(env.layout.cfg, self.cams)
+        if getattr(env, "domain_randomization", None):
+            extra["domain_randomization"] = env.domain_randomization
+
+        extra.update(task_description=language.task_description(task, env.params),
+                     plan=language.plan(task, env.params),
+                     scene_description=language.scene_description(env.layout, env.world.emb.display_name
+                                                                  if hasattr(env.world.emb, "display_name")
+                                                                  else env.world.emb.name, env.world.names, env.params))
         return EpisodeRecorder(task, self.mode, seed, next_index(task.slug, self.mode), env.hz, self.cams,
                                env.instruction, extra=extra)
 
@@ -58,7 +71,7 @@ class Collector:
         if tp.pop("finish"):
             return None, "finished"
         if tp.pop("home"):
-            state["T"] = kin.fk(HOME)
+            state["T"] = kin.fk(self.env.world.home)
         T_new = tp.apply(state["T"])
         qn, ok = kin.ik(T_new, state["q"])
         if ok:
@@ -104,7 +117,8 @@ class Collector:
             if env.instruction != instructions[-1]:
                 instructions.append(env.instruction)
             if rec is not None:
-                rec.add(frame_from(obs, np.asarray(q, float), float(opening), env, len(instructions) - 1), obs["images"])
+                rec.add(frame_from(obs, np.asarray(q, float), float(opening), env, len(instructions) - 1), obs["images"],
+                        obs.get("annotations"))
             obs, timeout = env.step(q, opening)
             if self.hud and env.t % 2 == 0:
                 self._hud(i, n, seed)

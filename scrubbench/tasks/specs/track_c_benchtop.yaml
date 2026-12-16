@@ -7,6 +7,8 @@ tasks:
     status: ready
     oracle: layout
     summary: Lay instruments out on the Mayo tray at the positions a spatial instruction names.
+    description: >-
+      Lay one instrument on the Mayo tray at the side (left, centre, right) that the instruction names, within 45 mm of the region centre.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -29,6 +31,8 @@ tasks:
     status: ready
     oracle: sharps
     summary: Drop the scalpel tip-down through the sharps container opening.
+    description: >-
+      Carry the scalpel handle to the sharps container and release it tip-down through the slot in the lid so it ends up inside.
     embodiments: [piper]
     instruments: [scalpel_handle]
     instruction_templates:
@@ -50,6 +54,8 @@ tasks:
     status: ready
     oracle: place
     summary: Move the scissors from the rack onto the Mayo tray.
+    description: >-
+      Pick the scissors from the rack and lay them on the Mayo tray.
     embodiments: [piper, so_arm101]
     instruments: [scissors]
     instruction_templates:
@@ -117,6 +123,8 @@ tasks:
     status: ready
     oracle: sort
     summary: Move used instruments from the rack into the cleaning basket for their class (sharp or blunt).
+    description: >-
+      Two or three used instruments go from the rack into the cleaning basket for their class: scalpel and scissors in the blue sharps basket, forceps, tweezers and needle driver in the green blunt basket.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:

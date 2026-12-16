@@ -137,7 +137,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 286.4789
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link>
@@ -148,7 +149,7 @@ over "piper"
             quatf physics:localRot0 = (1, 0, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
             float physics:lowerLimit = -150.00035
-            float physics:upperLimit = 150.00035
+            float physics:upperLimit = 124.21725
             custom float urdf:limit:effort = 100
         }
 
@@ -157,7 +158,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 286.4789
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1>
@@ -177,7 +179,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 286.4789
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2>
@@ -197,7 +200,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 286.4789
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3>
@@ -217,7 +221,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 286.4789
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4>
@@ -237,7 +242,8 @@ over "piper"
         )
         {
             float drive:angular:physics:maxForce = 100
-            float newton:velocityLimit = 572.9578
+            uniform token drive:angular:physics:type = "force"
+            float newton:velocityLimit = 171.88734
             uniform token physics:axis = "Z"
             custom rel physics:body0
             append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5>
@@ -250,6 +256,48 @@ over "piper"
             float physics:lowerLimit = -120.00028
             float physics:upperLimit = 120.00028
             custom float urdf:limit:effort = 100
+        }
+
+        def PhysicsPrismaticJoint "joint7" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:linear", "PhysicsJointStateAPI:linear"]
+        )
+        {
+            float drive:linear:physics:maxForce = 10
+            uniform token drive:linear:physics:type = "force"
+            float newton:velocityLimit = 1
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>
+            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.70710546, 0.7071081, 2.159934e-17, 2.220446e-16)
+            quatf physics:localRot1 = (1, 0, 0, 0)
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 0.035
+            custom float urdf:limit:effort = 10
+        }
+
+        def PhysicsPrismaticJoint "joint8" (
+            prepend apiSchemas = ["NewtonJointAPI", "PhysicsDriveAPI:linear", "PhysicsJointStateAPI:linear"]
+        )
+        {
+            float drive:linear:physics:maxForce = 10
+            uniform token drive:linear:physics:type = "force"
+            float newton:velocityLimit = 1
+            uniform token physics:axis = "Z"
+            custom rel physics:body0
+            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
+            custom rel physics:body1
+            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>
+            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
+            point3f physics:localPos1 = (0, 0, 0)
+            quatf physics:localRot0 = (0.000002597353, -0.0000025973434, -0.70710546, 0.7071081)
+            quatf physics:localRot1 = (0, -1, 0, 0)
+            float physics:lowerLimit = -0.035
+            float physics:upperLimit = 0
+            custom float urdf:limit:effort = 10
         }
 
         def PhysicsFixedJoint "base_to_dummy"
@@ -273,30 +321,6 @@ over "piper"
             point3f physics:localPos0 = (-2.7755576e-17, 2.646978e-23, -1.3877788e-17)
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (1, 0, 0, 0)
-            quatf physics:localRot1 = (1, 0, 0, 0)
-        }
-
-        def PhysicsFixedJoint "joint7"
-        {
-            custom rel physics:body0
-            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
-            custom rel physics:body1
-            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>
-            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
-            point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (0.70710546, 0.7071081, 2.159934e-17, 2.220446e-16)
-            quatf physics:localRot1 = (1, 0, 0, 0)
-        }
-
-        def PhysicsFixedJoint "joint8"
-        {
-            custom rel physics:body0
-            append rel physics:body0 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base>
-            custom rel physics:body1
-            append rel physics:body1 = </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>
-            point3f physics:localPos0 = (-5.551115e-17, 1.323489e-22, 0.1358)
-            point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (0.0000025973434, 0.000002597353, 0.7071081, 0.70710546)
             quatf physics:localRot1 = (1, 0, 0, 0)
         }
     }

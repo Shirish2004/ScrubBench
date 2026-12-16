@@ -1,0 +1,38 @@
+# ScrubBench task template.
+#   scrubbench new task <ID> --track A          appends this entry to scrubbench/tasks/specs/<track file>.yaml
+#   scrubbench check task <ID>                  checks oracle, success keys, instruments, scene and robots
+#   scrubbench tasks --detail <ID>              prints the task with its sub-tasks per robot
+tasks:
+  - id: __ID__                  # <letter>-<number>; the letter is free, the track below groups it
+    name: __NAME__              # snake_case, unique
+    track: A                    # A handover | B mobile | C benchtop | D humanoid | E extra | F sensing
+    level: L1                   # L1 single skill | L2 adds a condition | L3 long horizon / recovery
+    scene: theatre_piper        # human-readable scene name
+    layout: theatre_piper       # file in scrubbench/scenes/layouts/ (defaults to theatre_piper)
+    status: planned             # planned until oracle + success predicates exist, then ready
+    oracle: handover            # generator in scrubbench/oracles/tasks.py ORACLES
+    receiver: surgeon           # who receives / hands over: surgeon | anaesthetist | nurse
+    summary: One line for the task table.
+    description: >-
+      Long-horizon language description: what the scene looks like, what the robot must do step by step and what
+      counts as done. Stored in every episode's meta.json and exported with the dataset.
+    embodiments: [piper]        # robots that can attempt it; the first one is the reference robot
+    robots:                     # per-robot status and what each one still needs (optional)
+      piper: {status: ready}
+      g1_humanoid: {status: planned, needs: [whole-body reach oracle]}
+    instruments: [scalpel_handle, scissors]   # pool sampled per episode (must exist in the layout)
+    instruction_templates:      # {instrument} {distractor} {next_instrument} {side} are filled per episode
+      - "hand me the {instrument}"
+    subtasks: []                # empty: the oracle's default phases (tasks/subtasks.py); or a list of ids / dicts:
+    #  - 1
+    #  - {name: check_label, instruction: "read the label on the {instrument}", done_when: "label read"}
+    randomisation:
+      receiver_offset_m: [[-0.04, 0.04], [-0.04, 0.04], [-0.03, 0.05]]
+    success:                    # keys from scrubbench/core/checks.SUCCESS_KEYS
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      dropped: false
+    safety: {}
+    limits: {max_steps: 700, control_hz: 20}
+    source: where the task comes from
+    needs: []                   # for planned tasks: what is missing

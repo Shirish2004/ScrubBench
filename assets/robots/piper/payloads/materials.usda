@@ -14,7 +14,7 @@ def Scope "Materials"
 {
     def Material "material_1"
     {
-        color3f inputs:diffuseColor = (0.59061885, 0.63759696, 0.85499257)
+        color3f inputs:diffuseColor = (0.21404113, 0.21404114, 0.21404111)
         float inputs:metallic = 0
         float inputs:opacity = 1
         float inputs:roughness = 0.5
@@ -43,9 +43,9 @@ def Scope "Materials"
         }
     }
 
-    def Material "material_7"
+    def Material "material_6"
     {
-        color3f inputs:diffuseColor = (0.78353786, 0.82278585, 0.84687316)
+        color3f inputs:diffuseColor = (0, 0, 0)
         float inputs:metallic = 0
         float inputs:opacity = 1
         float inputs:roughness = 0.5
@@ -56,7 +56,7 @@ def Scope "Materials"
         token outputs:surface (
             displayGroup = "Outputs"
         )
-        prepend token outputs:surface.connect = </Materials/material_7/PreviewSurface.outputs:surface>
+        prepend token outputs:surface.connect = </Materials/material_6/PreviewSurface.outputs:surface>
         token outputs:volume (
             displayGroup = "Outputs"
         )
@@ -66,10 +66,10 @@ def Scope "Materials"
         )
         {
             token info:id = "UsdPreviewSurface"
-            prepend color3f inputs:diffuseColor.connect = </Materials/material_7.inputs:diffuseColor>
-            prepend float inputs:metallic.connect = </Materials/material_7.inputs:metallic>
-            prepend float inputs:opacity.connect = </Materials/material_7.inputs:opacity>
-            prepend float inputs:roughness.connect = </Materials/material_7.inputs:roughness>
+            prepend color3f inputs:diffuseColor.connect = </Materials/material_6.inputs:diffuseColor>
+            prepend float inputs:metallic.connect = </Materials/material_6.inputs:metallic>
+            prepend float inputs:opacity.connect = </Materials/material_6.inputs:opacity>
+            prepend float inputs:roughness.connect = </Materials/material_6.inputs:roughness>
             token outputs:surface
         }
     }

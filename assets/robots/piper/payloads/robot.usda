@@ -39,7 +39,7 @@ over "piper" (
         </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link7>,
         </piper/Geometry/dummy_link/base_link/link1/link2/link3/link4/link5/link6/gripper_base/link8>,
     ]
-    token isaac:robotType = "Default"
+    token isaac:robotType = "Manipulator"
 
     over "Geometry"
     {
@@ -85,12 +85,6 @@ over "piper" (
 
                                             over "link8" (
                                                 prepend apiSchemas = ["IsaacLinkAPI"]
-                                            )
-                                            {
-                                            }
-
-                                            over "gripper_center" (
-                                                prepend apiSchemas = ["IsaacSiteAPI"]
                                             )
                                             {
                                             }

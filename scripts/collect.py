@@ -14,6 +14,9 @@ p.add_argument("--no-record", action="store_true")
 p.add_argument("--keep-failures", action="store_true")
 p.add_argument("--cameras", default="scene,wrist")
 p.add_argument("--rebuild", action="store_true")
+p.add_argument("--annotators", default="", help="extra ground truth per camera: depth,instance,bbox2d,skeleton")
+p.add_argument("--dr", action="store_true", help="domain randomisation per episode (lights, camera jitter, tints)")
+p.add_argument("--dr-strength", type=float, default=1.0)
 p.add_argument("--hold-open", action="store_true", help="keep the window open after the last episode")
 a, _ = p.parse_known_args()
 
@@ -35,7 +38,14 @@ if task.status != "ready":
     sys.exit(2)
 
 cams = tuple(c for c in a.cameras.split(",") if c)
-env = ScrubEnv(app, task, cameras=cams, rebuild=a.rebuild)
+anns = tuple(x for x in a.annotators.split(",") if x)
+if anns == ("all",):
+    from scrubbench.sim.annotations import KINDS
+
+    anns = tuple(KINDS)
+env = ScrubEnv(app, task, cameras=cams, rebuild=a.rebuild, annotators=anns)
+if a.dr:
+    env.world.enable_randomization({"strength": a.dr_strength})
 versions = {"scrubbench": __version__, "isaac_sim": isaac_version, "layout": env.layout.name, "station": env.station}
 hud = None
 if gui:

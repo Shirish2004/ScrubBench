@@ -2,7 +2,9 @@ from dataclasses import asdict, dataclass, field
 
 LEVELS = ("L1", "L2", "L3")
 TRACKS = {"A": "instrument_handover", "B": "or_mobile_manipulation", "C": "benchtop_assistance",
-          "D": "humanoid_whole_body", "E": "extra"}
+          "D": "humanoid_whole_body", "E": "extra", "F": "sensing_and_imaging",
+          "I": "i4h_workflows"}
+ROBOT_STATUSES = ("ready", "planned", "unsupported")
 STATUSES = ("ready", "planned")
 
 
@@ -32,6 +34,13 @@ class TaskSpec:
     limits: Limits = field(default_factory=Limits)
     source: str = ""
     needs: list = field(default_factory=list)
+    description: str = ""
+    receiver: str = "surgeon"
+    layout: str = ""
+    subtasks: list = field(default_factory=list)
+    robots: dict = field(default_factory=dict)
+    route: dict = field(default_factory=dict)     # humanoid carry tasks: {pick, via, drop | handover_to}
+    i4h: dict = field(default_factory=dict)       # track I: {workflow, mode, specialty} run through i4h-workflows
 
     def __post_init__(self):
         if isinstance(self.limits, dict):
@@ -50,15 +59,41 @@ class TaskSpec:
             e.append(f"status {self.status} not in {STATUSES}")
         if not self.instruction_templates:
             e.append("no instruction_templates")
+        if self.i4h and not self.i4h.get("workflow"):
+            e.append("i4h needs a workflow name")
         if self.status == "ready" and not self.oracle:
             e.append("ready task needs an oracle")
         if self.status == "ready" and not self.success:
             e.append("ready task needs success predicates")
+        for r, info in (self.robots or {}).items():
+            st = (info or {}).get("status", "planned")
+            if st not in ROBOT_STATUSES:
+                e.append(f"robots.{r}.status {st} not in {ROBOT_STATUSES}")
         return e
 
     @property
     def slug(self):
         return f"{self.id.replace('-', '').lower()}_{self.name}"
+
+    @property
+    def phases(self):
+        """Ordered sub-tasks: the spec's own list, else the oracle's default plan."""
+        from scrubbench.tasks import subtasks as st
+
+        if self.subtasks:
+            return [st.SUBTASKS[i] if isinstance(i, int) else st.Subtask(-1, i.get("name", ""), i.get("instruction", ""),
+                                                                           i.get("done_when", ""))
+                    for i in self.subtasks]
+        return st.plan(self.oracle)
+
+    def robot_status(self, embodiment):
+        """Status of this task on one robot: the robots table first, then embodiments + task status."""
+        info = (self.robots or {}).get(embodiment)
+        if info:
+            return info.get("status", "planned"), info.get("needs", []), info.get("notes", "")
+        if embodiment in self.embodiments:
+            return (self.status, self.needs, "") if embodiment == (self.embodiments or [""])[0] else ("planned", self.needs, "")
+        return "unsupported", [], ""
 
     def to_dict(self):
         return asdict(self)

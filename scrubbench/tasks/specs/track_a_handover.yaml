@@ -7,6 +7,8 @@ tasks:
     status: ready
     oracle: handover
     summary: Pick the named instrument from the rack and present it handle-first to the surgeon's hand; release only after the hand closes.
+    description: >-
+      The surgeon asks for an instrument by name. The robot picks it out of its upright rack slot with a side grasp, lifts it clear, carries it to the surgeon's open right hand and presents the handle into the palm with the working end pointing away from the surgeon. It keeps holding until the hand has closed, then opens the gripper and backs away.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
     instruction_templates:
@@ -34,6 +36,8 @@ tasks:
     status: ready
     oracle: take_back
     summary: Take a used instrument from the surgeon's hand and return it upright to its rack slot.
+    description: >-
+      The surgeon holds out a used instrument. The robot plans a grasp on the exposed shaft that still allows the rack slot to be reached, closes on it, waits for the hand to open, and stands the instrument back upright in its own slot.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
     instruction_templates:
@@ -56,6 +60,8 @@ tasks:
     status: ready
     oracle: handover
     summary: Hand over the named instrument when a visually similar one sits in the next slot; the instruction names the distractor.
+    description: >-
+      As H-01, but the rack holds a look-alike next to the requested instrument (scissors next to the needle driver, Adson forceps next to the tweezers) and the request names the one not to take.
     embodiments: [piper]
     instruments: [scissors, needle_driver, adson_forceps, angled_tweezers]
     instruction_templates:
@@ -83,6 +89,8 @@ tasks:
     oracle: handover
     dynamic: true
     summary: Deliver an instrument while the surgeon's hand drifts along a smooth path during the reach.
+    description: >-
+      As H-01, while the surgeon's hand drifts along a smooth periodic path. The robot must track the moving palm during the final approach and keep the handle in the receiving zone until the hand closes.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -107,6 +115,8 @@ tasks:
     status: ready
     oracle: handover_sequence
     summary: Serve a queue of requests; after each handover the surgeon hands the previous instrument back, which goes to its slot.
+    description: >-
+      A queue of three requests. After each handover the surgeon passes the previous instrument back; the robot takes it, returns it to its slot, then fetches the next one.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, angled_tweezers, scissors, needle_driver]
     instruction_templates:
@@ -139,6 +149,8 @@ tasks:
     status: ready
     oracle: handover_recover
     summary: The surgeon withdraws the hand mid-transfer; hold the instrument safely, then re-present when the hand returns.
+    description: >-
+      During the presentation the surgeon pulls the hand away for one to two seconds. The robot must not release, backs off to a safe hold pose, and re-presents when the hand comes back.
     embodiments: [piper]
     instruments: [scalpel_handle, scissors, needle_driver]
     instruction_templates:
@@ -162,6 +174,8 @@ tasks:
     oracle: handover_interrupt
     dynamic: true
     summary: Mid-transit the surgeon asks for a different instrument; return the first one to its slot and deliver the second.
+    description: >-
+      Shortly after the robot lifts the first instrument the surgeon changes the request. The robot puts the first instrument back in its slot and delivers the newly named one.
     embodiments: [piper]
     instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
     instruction_templates:
@@ -183,6 +197,8 @@ tasks:
     status: ready
     oracle: handover
     summary: Hand over the needle driver with the jaws pointed away from the palm and a tight position tolerance.
+    description: >-
+      Needle-driver handover with a tighter receiving zone (25 mm, 20 deg) and the jaws kept at least 45 deg away from the palm.
     embodiments: [piper]
     instruments: [needle_driver]
     instruction_templates:
@@ -210,3 +226,96 @@ tasks:
     instruction_templates: ["turn the {instrument} around and hand it to me"]
     needs: [dual_piper embodiment]
     source: G1 two Revo2 hands
+
+  - id: H-11
+    name: syringe_handover
+    track: A
+    level: L2
+    scene: theatre_piper
+    layout: theatre_piper
+    status: ready
+    oracle: handover
+    receiver: surgeon
+    summary: Lift the capped syringe out of its holder on the instrument table and hand it to the surgeon barrel-first, needle cap pointing away.
+    description: >-
+      A capped 5 ml syringe stands needle-cap-down in a holder on the instrument table. The surgeon asks for it. The
+      robot grasps the barrel above the finger flange, lifts it straight out of the holder, carries it to the
+      surgeon's open hand and presents the barrel across the palm with the capped needle end pointing away from the
+      surgeon. It keeps holding until the surgeon's fingers close, then releases and returns home.
+    embodiments: [piper]
+    robots:
+      piper: {status: planned, needs: [live verification of the holder pick]}
+    instruments: [syringe]
+    instruction_templates:
+      - "syringe, please"
+      - "hand me the syringe"
+      - "pass the local anaesthetic syringe"
+    randomisation:
+      receiver_offset_m: [[-0.03, 0.03], [-0.03, 0.03], [-0.02, 0.04]]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    safety:
+      tip_toward_receiver_deg_min: 30
+    limits: {max_steps: 700, control_hz: 20}
+    source: dev.md equipment handover (syringe); procedural syringe in scenes/props.py
+
+  - id: H-12
+    name: syringe_take_back
+    track: A
+    level: L2
+    scene: theatre_piper
+    layout: theatre_piper
+    status: ready
+    oracle: take_back_sharps
+    receiver: surgeon
+    summary: Take the used syringe from the surgeon's hand and drop it needle-first into the sharps container.
+    description: >-
+      After injecting, the surgeon holds the used syringe out with the needle end away. The robot grasps the barrel
+      next to the surgeon's fingers, waits for the hand to open, carries the syringe to the sharps container on the
+      Mayo stand and releases it needle-down through the opening.
+    embodiments: [piper]
+    robots:
+      piper: {status: planned, needs: [live verification]}
+    instruments: [syringe]
+    instruction_templates:
+      - "take the syringe"
+      - "get rid of this syringe"
+    success:
+      object_in_container: true
+    limits: {max_steps: 900, control_hz: 20}
+    source: dev.md equipment handover (taking the syringe back)
+
+  - id: H-13
+    name: anaesthesia_assist
+    track: A
+    level: L3
+    scene: theatre_piper
+    layout: theatre_piper
+    status: ready
+    oracle: handover
+    receiver: anaesthetist
+    summary: Bring the requested item to the anaesthetist at the anaesthesia machine (syringe, then the face mask).
+    description: >-
+      The anaesthetist stands at the head of the table next to the anaesthesia machine and asks for a syringe. The
+      robot takes the syringe from its holder, carries it around the sterile field to the anaesthetist's hand, waits
+      for the grip and lets go. It then fetches the face mask from the machine shelf when asked.
+    embodiments: [piper, g1]
+    robots:
+      piper: {status: planned, needs: [anaesthetist receiving hand (reach_receiver pose on the anaesthetist), reach check from the pedestal]}
+      g1: {status: planned, needs: [whole-body reach, walking around the operating table]}
+    instruments: [syringe]
+    instruction_templates:
+      - "can you pass me the syringe"
+      - "syringe for the anaesthetist"
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 50
+      released_after_receiver_closed: true
+      dropped: false
+      sterile_crossings_max: 0
+    limits: {max_steps: 1200, control_hz: 20}
+    source: dev.md "assisting by providing anesthesia machine"
