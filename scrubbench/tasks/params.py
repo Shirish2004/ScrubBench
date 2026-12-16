@@ -42,7 +42,7 @@ def _uniform_box(rng, box):
 def sample_params(task, rng, layout, difficulty="standard"):
     r = task.randomisation or {}
     pool = task.pool(difficulty)          # `standard` leaves out the task's excluded_pool
-    p = {"instrument": str(rng.choice(pool))}
+    p = {"instrument": str(rng.choice(pool)) if len(pool) else ""}     # navigation tasks carry nothing
     if "receiver_offset_m" in r:
         p["receiver_offset"] = _uniform_box(rng, r["receiver_offset_m"])
     if "receiver_motion" in r:
@@ -95,6 +95,13 @@ def sample_params(task, rng, layout, difficulty="standard"):
         w = r.get("withdraw", {"distance_m": [0.12, 0.2], "hold_s": [1.0, 2.5]})
         p["withdraw"] = {"dist": float(rng.uniform(*w["distance_m"])),
                          "hold_steps": int(rng.uniform(*w["hold_s"]) * task.limits.control_hz)}
+    if o == "go_to_station":
+        goals = r.get("goal") or [k for k in layout.cfg.get("station_names", {})]
+        g = str(rng.choice(goals))
+        p["goal"], p["goal_pose"] = g, [float(v) for v in layout.cfg["waypoints"][g]]
+        fmt["station"] = layout.cfg.get("station_names", {}).get(g, g.replace("_", " "))
+    if o == "fetch_to_mayo":
+        p["target_point"] = layout.mayo_region("centre")
     if o in ("place", "place_sterile", "layout"):
         side = "centre"
         if o == "layout":
@@ -124,6 +131,7 @@ def sample_params(task, rng, layout, difficulty="standard"):
     try:
         p["instruction"] = tpl.format(**fmt)
     except KeyError:
-        keys = ("instrument", "distractor", "side", "next_instrument", "attribute_phrase", "use_phrase", "instrument_list")
+        keys = ("instrument", "distractor", "side", "next_instrument", "attribute_phrase", "use_phrase", "instrument_list",
+                "station")
         p["instruction"] = templates[0].format(**{k: fmt.get(k, "") for k in keys})
     return p

@@ -26,8 +26,11 @@ class Motion:
         cands = T_world if isinstance(T_world, (list, tuple)) else [T_world]
         best = None
         ref = self.q if q0 is None else q0
-        seeds = [ref, ref + np.array([0, 0, 0, 0.6, 0, 0]), ref - np.array([0, 0, 0, 0.6, 0, 0]),
-                 ref + np.array([0, 0.2, -0.3, 0, 0.3, 0])]
+        n = len(ref)
+        d1, d2 = np.zeros(n), np.zeros(n)
+        d1[min(3, n - 1)] = 0.6                                  # wrist/elbow flip (6-DoF Piper, 7-DoF Panda)
+        d2[1:min(5, n)] = [0.2, -0.3, 0, 0.3][:min(5, n) - 1]
+        seeds = [ref, ref + d1, ref - d1, ref + d2]
         if wide:
             seeds += list(self._wide_seeds)
         for ci, T in enumerate(cands):
@@ -122,6 +125,8 @@ class Motion:
             # the start may be in contact (fingers still round an instrument). Plan around everything else rather
             # than falling back to a blind straight line through the rack: ignore what blocks the two ends.
             ends = {ch.clearance(q)[1] for q in (q0, q_goal) if not ch.free(q)}
+            # never plan through a person: only the receiving hand (names ending ":hand") may be touched at an end
+            ends = {e for e in ends if not str(e).startswith("person:") or str(e).endswith(":hand")}
             if ends:
                 saved = set(ch.ignore)
                 ch.ignore = saved | ends

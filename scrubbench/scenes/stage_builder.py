@@ -283,6 +283,14 @@ def build(layout_name="theatre_piper", out=None, with_room=True, station=None):
         _box(stage, "/World/Robot/pedestal", (r["pos"][0], r["pos"][1], r["pos"][2] / 2), (ped["size"][0], ped["size"][1], r["pos"][2]), mats["pedestal"])
     x = _xform(stage, rp, pos=r["pos"], yaw=r["yaw"])
     x.GetPrim().GetReferences().AddReference(os.path.relpath(emb.asset_path(), out.parent))
+    if emb.base_joints:
+        # the asset pins its root body to the world with a body0-less fixed joint whose frame is in world
+        # coordinates: move that anchor to the robot's pose in the layout, or the robot snaps to the origin
+        for p in Usd.PrimRange(stage.GetPrimAtPath(rp)):
+            if p.IsA(UsdPhysics.FixedJoint) and not UsdPhysics.Joint(p).GetBody0Rel().GetTargets():
+                j = UsdPhysics.Joint(stage.OverridePrim(p.GetPath()))
+                j.CreateLocalPos0Attr().Set(Gf.Vec3f(*map(float, r["pos"])))
+                j.CreateLocalRot0Attr().Set(Gf.Quatf(math.cos(r["yaw"] / 2), 0.0, 0.0, math.sin(r["yaw"] / 2)))
     if emb.arm.get("kinematics"):
         sol = emb.arm.get("solver", {})
         root_link = stage.OverridePrim(f"{rp}/{emb.link_path(emb.arm['kinematics']['base_link'])}")

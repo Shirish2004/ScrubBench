@@ -110,11 +110,11 @@ def scene_world(layout, instruments_T, lengths, radii, people=None):
         # and the slab just under the working surface. Items go onto or into it from above, so only what lies
         # below the surface (and the sharps bin body below its opening) is an obstacle.
         sx, sy, top = st["pos"][0], st["pos"][1], st["top"]
-        var = layout.station or "mayo_tray"
+        var = getattr(layout, "variant", layout.station or "mayo_tray")
         v = st["variants"].get(var, {})
         if var == "mayo_tray":
             hx, hy = v["size"][0] / 2, v["size"][1] / 2
-        elif var == "sharps_container":
+        elif var in ("sharps_container", "basin"):
             hx, hy = v["outer"][0] / 2, v["outer"][1] / 2
         else:
             hx = max(abs(v[k]["offset"][0]) + v[k]["size"][0] / 2 for k in ("sharp", "blunt")) + 0.01
@@ -123,8 +123,8 @@ def scene_world(layout, instruments_T, lengths, radii, people=None):
         w.add_box("box:station", T, [-hx, -hy, top - 0.03], [hx, hy, top - 0.004])
         w.add_box("box:station_stand", T, [-st["stand"][0] / 2, -st["stand"][1] / 2, 0.0],
                   [st["stand"][0] / 2, st["stand"][1] / 2, top - 0.03])
-        if var == "sharps_container":
-            w.add_box("box:sharps_bin", T, [-hx, -hy, top], [hx, hy, top + v["height"] - 0.01])
+        if var in ("sharps_container", "basin"):
+            w.add_box(f"box:{'sharps_bin' if var == 'sharps_container' else 'basin'}", T, [-hx, -hy, top], [hx, hy, top + v["height"] - 0.01])
     for role, h in (people or {}).items():
         pos = np.asarray(h["pos"], float)
         yaw = np.radians(h.get("heading_deg", 0.0))
@@ -233,6 +233,10 @@ class Checker:
         if not self.free(q1):
             return None
         rng = np.random.default_rng(seed)
+        lower, upper = np.asarray(lower, float), np.asarray(upper, float)
+        # sample near the straight line first (a direct motion), the whole joint range only if that fails
+        near_lo = np.maximum(lower, np.minimum(q0, q1) - 0.5)
+        near_hi = np.minimum(upper, np.maximum(q0, q1) + 0.5)
         A, B = [q0], [q1]
         pa, pb = [-1], [-1]
 
@@ -249,7 +253,8 @@ class Checker:
 
         for it in range(iters):
             # bias towards the goal and towards "lifted" configurations
-            r = q1 if it % 7 == 0 else rng.uniform(lower, upper)
+            lo, hi = (near_lo, near_hi) if it < iters // 2 else (lower, upper)
+            r = q1 if it % 7 == 0 else rng.uniform(lo, hi)
             k, _ = extend(A, pa, r)
             if k is not None:
                 while True:
@@ -272,12 +277,29 @@ class Checker:
             A, B, pa, pb = B, A, pb, pa
         return None
 
-    def _shortcut(self, path, rng, rounds=60):
-        path = [np.asarray(p) for p in path]
+    def _greedy(self, path):
+        """From each kept waypoint jump to the farthest one reachable in a straight joint-space line."""
+        out, i = [path[0]], 0
+        while i < len(path) - 1:
+            j = len(path) - 1
+            while j > i + 1 and not self.segment_free(path[i], path[j]):
+                j -= 1
+            out.append(path[j])
+            i = j
+        return out
+
+    def _shortcut(self, path, rng, rounds=120):
+        path = self._greedy([np.asarray(p) for p in path])
         for _ in range(rounds):
             if len(path) <= 2:
                 break
             i, j = sorted(rng.choice(len(path), 2, replace=False))
             if j - i > 1 and self.segment_free(path[i], path[j]):
                 path = path[:i + 1] + path[j:]
-        return path
+            elif j - i == 1:                   # cut a corner: join points part-way along two segments
+                k = min(j + 1, len(path) - 1)
+                a = path[i] + rng.uniform(0.3, 0.7) * (path[j] - path[i])
+                c = path[j] + rng.uniform(0.3, 0.7) * (path[k] - path[j])
+                if k > j and self.segment_free(a, c) and self.segment_free(path[i], a) and self.segment_free(c, path[k]):
+                    path = path[:i + 1] + [a, c] + path[k:]
+        return self._greedy(path)

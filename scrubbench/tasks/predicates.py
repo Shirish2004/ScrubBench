@@ -45,7 +45,7 @@ def evaluate(spec_success, outcome):
             checks[key] = bool(outcome.get(key, False)) == bool(want)
         elif key == "sterile_crossings_max":
             checks[key] = outcome.get("sterile_crossings", 0) <= want
-        elif key == "target_tolerance_mm":
+        elif key in ("target_tolerance_mm", "goal_tolerance_m"):
             continue
         else:
             checks[key] = bool(outcome.get(key, False)) == bool(want)

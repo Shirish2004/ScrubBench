@@ -16,7 +16,7 @@ SUCCESS_KEYS = {
     "receiver_released", "rack_complete", "object_on_target", "object_in_container", "all_sorted",
     "all_requests_served", "final_instrument_delivered", "first_instrument_in_slot", "tray_on_target", "tray_level_deg_max", "tray_on_target_mm", "tray_tilt_deg_max",
     "base_at_goal", "no_person_contact", "kit_in_order", "rest_untouched", "arrival_heading_deg_max",
-    "carried_tilt_deg_max",
+    "carried_tilt_deg_max", "goal_tolerance_m",
 }
 I4H_SUCCESS_KEYS = {"i4h_success"}     # judged by the i4h workflow itself (scripts/i4h_episode.py)
 SCENE_KEYS = {"frame", "base_layout", "wardzero_layers", "theatre_bounds", "hide_props", "robot", "objects", "station",
@@ -137,8 +137,11 @@ def _reach_report(lay, emb):
 def check_task(task_id):
     from scrubbench.core import registry
     from scrubbench.embodiments import spec
-    from scrubbench.oracles.tasks import ORACLES
-    HUMANOID_ORACLES = ("tray_fetch",)  # run by scrubbench/humanoid_env.py
+    from scrubbench.oracles.mobile import ORACLES as MOBILE
+    from scrubbench.oracles.tasks import ORACLES as ARM
+
+    ORACLES = {**ARM, **MOBILE}
+    HUMANOID_ORACLES = ("tray_fetch", "walk_to_station")  # run by scrubbench/humanoid_env.py
     from scrubbench.scenes.layout import LAYOUTS
 
     t = registry.get(task_id)

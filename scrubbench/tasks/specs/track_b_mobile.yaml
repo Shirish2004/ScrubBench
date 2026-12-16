@@ -20,14 +20,23 @@ tasks:
     name: fetch_and_handover
     track: B
     level: L3
-    scene: wardzero_surgical_wing
-    status: planned
-    summary: Corridor to theatre table, pick the requested instrument, hand it to the surgeon.
+    scene: theatre_rf
+    layout: theatre_rf
+    status: ready
+    oracle: fetch_and_handover
+    summary: Drive to the instrument table, pick the requested instrument, drive round to the surgeon and hand it over.
     embodiments: [ridgeback_franka, scout_piper]
     yield_target: 0.75
     skills: [navigate, pick, navigate, handover]
     instruction_templates: ["fetch the {instrument} and hand it to the surgeon"]
-    needs: [ridgeback_franka embodiment]
+    instruments: [scalpel_handle, adson_forceps, scissors, needle_driver]
+    success:
+      correct_instrument: true
+      handle_in_receiving_zone_mm: 40
+      handle_toward_palm_deg_max: 30
+      released_after_receiver_closed: true
+      dropped: false
+    limits: {max_steps: 1600, control_hz: 20}
     source: WardZero mission (ReachStation, pick, carry, hand over)
 
   - id: M-03
@@ -179,16 +188,18 @@ tasks:
     name: go_to_station
     track: B
     level: L1
-    scene: wardzero_surgical_wing
-    status: planned
+    scene: theatre_rf
+    layout: theatre_rf
+    status: ready
+    oracle: go_to_station
     dynamic: true
     people_moving: [circulating_nurse]
     summary: Drive to the named station among walking staff and stop within 0.15 m and 10 degrees of its standoff pose.
     description: >-
-      The robot is sent to a named station (instrument table, sterile store, anaesthesia machine, decontamination
-      bench). It plans a path on the inflated occupancy map, drives the holonomic base, slows near people, waits
-      while someone is close in front of it and parks at the station's standoff pose. It calibrates the base
-      controller and the parking that every other mobile task relies on.
+      The robot is sent to a named station in the theatre (instrument table, Mayo stand, the surgeon's side, the
+      door). It follows the layout's corridor graph between parking poses, drives the holonomic base with a smooth
+      speed profile, slows near people, waits while someone is within the protective distance and parks on the
+      station's standoff pose. It calibrates the base controller and the parking every other mobile task relies on.
     embodiments: [ridgeback_franka, scout_piper]
     yield_target: 0.95
     skills: [navigate]
@@ -199,5 +210,7 @@ tasks:
       base_at_goal: true
       arrival_heading_deg_max: 10
       no_person_contact: true
-    needs: [ridgeback_franka embodiment, holonomic_velocity base controller, occupancy map and standoff poses in the layout]
+    randomisation:
+      goal: [instrument_table, mayo_stand, surgeon, door]
+    limits: {max_steps: 900, control_hz: 20}
     source: suite v2; base calibration task

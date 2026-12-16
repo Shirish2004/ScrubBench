@@ -166,14 +166,9 @@ class SerialChain:
         lam = 1e-3
         n = self.n
         eye_n = 1e-6 * np.eye(n)
-        ref_cost = cost
-        for it in range(iters):
+        for _ in range(iters):
             if np.linalg.norm(e[:3]) < tol_p and (pos_only or np.linalg.norm(e[3:]) / rot_weight < tol_r):
                 return q, True
-            if it and it % 10 == 0:              # stalled far from the goal: it will not converge, stop early
-                if cost > 0.9 * ref_cost and np.linalg.norm(e[:3]) > 0.03:
-                    break
-                ref_cost = cost
             J = self._jac(frames, T[:3, 3]) * w[:, None]
             H = J.T @ J
             g = J.T @ e

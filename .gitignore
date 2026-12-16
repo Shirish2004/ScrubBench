@@ -11,3 +11,4 @@ __pycache__/
 .dev.md
 .prompt_head.md
 .prompt.md
+paper/*

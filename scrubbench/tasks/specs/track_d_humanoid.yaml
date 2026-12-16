@@ -132,15 +132,15 @@ tasks:
     level: L1
     scene: theatre_neo
     layout: theatre_neo
-    status: planned
+    status: ready
     oracle: walk_to_station
     receiver: nurse
     summary: The humanoid walks to a named station without carrying anything and stops on its standoff pose.
     description: >-
-      The robot is sent to a named station (back table, instrument side table, anaesthesia machine). It plans on the
-      inflated occupancy map, follows the path with the base controller, gives way to anyone close in front of it,
-      and stops facing the station. It calibrates the base controller (arrival and heading error) before any carry
-      task is rebuilt on the NEO.
+      The robot is sent to a named station (back table, instrument side table, the scrub nurse). The kinematic base
+      turns towards the station, walks there with a scripted gait, gives way to anyone close in front of it and
+      turns to face the station. It calibrates the base controller (arrival and heading error) before the carry
+      tasks are rebuilt on the NEO.
     embodiments: [neo]
     yield_target: 0.90
     skills: [navigate]
@@ -151,7 +151,8 @@ tasks:
       base_at_goal: true
       no_person_contact: true
     limits: {max_steps: 1200, control_hz: 20}
-    needs: [neo embodiment config, theatre_neo layout, Tier 1 kinematic base controller]
+    randomisation:
+      goal: [back_table, tray_table, nurse]
     source: suite v2; base calibration for the humanoid
 
   - id: X-07

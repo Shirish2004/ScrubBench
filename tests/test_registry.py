@@ -15,7 +15,8 @@ def test_ready_tasks_have_oracle_and_success():
     assert ready
     for t in ready:
         # instruments, an i4h workflow, or (humanoid track) a carried object such as the tray
-        assert t.oracle and t.success and (t.instruments or t.i4h.get("workflow") or t.track == "D"), t.id
+        nav = t.oracle in ("go_to_station", "walk_to_station")       # navigation tasks carry nothing
+        assert t.oracle and t.success and (t.instruments or t.i4h.get("workflow") or t.track == "D" or nav), t.id
 
 
 def test_lookup_by_slug_and_name():

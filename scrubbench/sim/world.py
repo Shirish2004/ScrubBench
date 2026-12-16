@@ -54,7 +54,18 @@ class SimWorld:
         self.names = self.layout.instruments()
         self.bodies = {n: RigidPrim(f"{stage_builder.INSTRUMENT_ROOT}/{n}") for n in self.names}
         self.finger_bodies = [RigidPrim(f"{self.robot_path}/{emb.link_path(f)}") for f in emb.gripper.get("finger_links", [])]
-        self.base_T = self.layout.robot_T
+        # mobile base driven through virtual planar joints (x, y, yaw); the arm chain starts at the arm mount
+        self.base_idx = [self.arm.dof_names.index(n) for n in emb.base_joints]
+        if self.base_idx:
+            d = emb.base.get("drive", {})
+            gains[0, self.base_idx] = d.get("stiffness", 1e6)
+            gains[1, self.base_idx] = d.get("damping", 1e4)
+            gains[2, self.base_idx] = d.get("max_effort", 1e5)
+            self.arm.set_dof_gains(stiffnesses=gains[0][None], dampings=gains[1][None])
+            self.arm.set_dof_max_efforts(gains[2][None])
+        self.mount_T = make_T(p=emb.base.get("arm_mount", [0.0, 0.0, 0.0])) if self.base_idx else np.eye(4)
+        self.base_q = np.zeros(3)
+        self.base_T = self.layout.robot_T @ self.mount_T
         self.base_inv = np.linalg.inv(self.base_T)
         self.cams = {}
         self._setup_cameras(cameras)
@@ -225,6 +236,47 @@ class SimWorld:
 
     def tcp_T(self, q_arm=None):
         return self.base_T @ self.kin.fk(self.q_arm() if q_arm is None else q_arm)
+
+    # ---- mobile base ------------------------------------------------------------------------
+    def planar_T(self, bq):
+        """World pose of base_link for base joint values (x, y, yaw) relative to the robot prim."""
+        c, s_ = math.cos(bq[2]), math.sin(bq[2])
+        return self.layout.robot_T @ make_T(np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1.0]]), [bq[0], bq[1], 0.0])
+
+    def base_pose(self):
+        """World (x, y, heading) of base_link as simulated."""
+        T = self.planar_T(self.q()[self.base_idx] if self.base_idx else np.zeros(3))
+        return np.array([T[0, 3], T[1, 3], math.atan2(T[1, 0], T[0, 0])])
+
+    def world_to_base_q(self, x, y, yaw):
+        """Base joint values that put base_link at world (x, y, heading)."""
+        R0 = self.layout.robot_T
+        d = np.linalg.inv(R0) @ np.array([x, y, R0[2, 3], 1.0])
+        yaw0 = math.atan2(R0[1, 0], R0[0, 0])
+        return np.array([d[0], d[1], (yaw - yaw0 + math.pi) % (2 * math.pi) - math.pi])
+
+    def set_base_target(self, bq):
+        self.base_q = np.asarray(bq, float).copy()
+        self.q_target[self.base_idx] = self.base_q
+        self.arm.set_dof_position_targets(self.q_target[None])
+
+    def sync_base(self):
+        """Arm chain base from the simulated base pose (call once parked, before planning arm motions)."""
+        if self.base_idx:
+            self.base_T = self.planar_T(self.q()[self.base_idx]) @ self.mount_T
+            self.base_inv = np.linalg.inv(self.base_T)
+        return self.base_T
+
+    def reset_base(self, bq=(0.0, 0.0, 0.0)):
+        if not self.base_idx:
+            return
+        self.set_base_target(bq)
+        q = self.q()
+        q[self.base_idx] = self.base_q
+        self.arm.set_dof_positions(q[None])
+        self.arm.set_dof_velocities(np.zeros((1, self.arm.num_dofs)))
+        self.base_T = self.planar_T(self.base_q) @ self.mount_T
+        self.base_inv = np.linalg.inv(self.base_T)
 
     def set_targets(self, q_arm, opening):
         order = self.q_target.copy()

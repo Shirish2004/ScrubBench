@@ -144,13 +144,23 @@ class KinematicBase:
         amp = min(1.0, abs(self.v) / max(self.vmax, 1e-6) + 0.6 * abs(self.w) / max(self.wmax, 1e-6))
         g = self.gait
         s = math.sin(self.phase)
+        gj = self.spec.base.get("gait_joints") or {}       # per-robot joint names (default: the G1's)
+
+        def jn(role, side):
+            m = gj.get(role)
+            return (m[side], float(m.get("sign", 1.0))) if m else (f"{side}_{role}_joint", 1.0)
+
         for side, sgn in (("left", 1.0), ("right", -1.0)):
             ls = sgn * s                                  # legs in antiphase
-            self._add(q, f"{side}_hip_pitch_joint", -amp * g.get("hip_pitch", 0.35) * ls)
-            self._add(q, f"{side}_knee_joint", amp * g.get("knee", 0.5) * max(0.0, ls))
-            self._add(q, f"{side}_ankle_pitch_joint", -amp * g.get("ankle_pitch", 0.2) * max(0.0, ls) * 0.5)
+            n, k = jn("hip_pitch", side)
+            self._add(q, n, -k * amp * g.get("hip_pitch", 0.35) * ls)
+            n, k = jn("knee", side)
+            self._add(q, n, k * amp * g.get("knee", 0.5) * max(0.0, ls))
+            n, k = jn("ankle_pitch", side)
+            self._add(q, n, -k * amp * g.get("ankle_pitch", 0.2) * max(0.0, ls) * 0.5)
             if self.pose_to in ("stand",):               # arms swing only when not holding something
-                self._add(q, f"{side}_shoulder_pitch_joint", amp * g.get("arm_swing", 0.2) * ls)
+                n, k = jn("shoulder_pitch", side)
+                self._add(q, n, k * amp * g.get("arm_swing", 0.2) * ls)
         return q
 
     def _add(self, q, name, val):

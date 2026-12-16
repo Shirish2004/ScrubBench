@@ -155,8 +155,11 @@ class Collector:
             snap = dbg is not None and dbg.due(env.t)
             obs, timeout = env.step(q, opening, images=rec is not None or snap)
             if snap:
-                dbg.add(env.t, obs.get("images"), f"[{_st.name(env.subtask)}] {_st.describe(env.subtask, env.params, task.receiver)}",
-                        env.events)
+                w = env.world
+                err = np.asarray(q, float) - w.q_arm()                  # arm tracking error (rad), worst joint
+                j = int(np.argmax(np.abs(err)))
+                dbg.add(env.t, obs.get("images"), f"[{_st.name(env.subtask)}] {_st.describe(env.subtask, env.params, task.receiver)}"
+                        f" (track j{j + 1} {err[j]:+.2f} rad; cmd {np.round(q, 2).tolist()})", env.events)
             t3 = time.perf_counter()
             prof["record"] += t2 - t1
             prof["sim"] += t3 - t2

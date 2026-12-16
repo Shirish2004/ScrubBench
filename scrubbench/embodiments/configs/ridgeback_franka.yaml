@@ -1,0 +1,50 @@
+# Clearpath Ridgeback (holonomic base) with a Franka Panda, from the Isaac 6.0 asset pack (BSD-3).
+# The asset drives the base through three virtual joints (x, y prismatic, yaw revolute) between a world-fixed
+# root and base_link, so the base is position-controlled like the arm: park-and-manipulate, the arm oracles run
+# on the base pose actually reached. IK uses the Panda chain of the Lula Franka URDF shipped with Isaac Sim.
+name: ridgeback_franka
+display_name: Clearpath Ridgeback + Franka Panda
+kind: mobile_manipulator
+robot_type: ridgeback_franka
+asset: isaac:Robots/Clearpath/RidgebackFranka/ridgeback_franka.usd
+urdf: /home/protomate/isaacsim/extsDeprecated/isaacsim.robot_motion.motion_generation/motion_policy_configs/franka/lula_franka_gen.urdf
+links:                                  # this asset keeps every link directly under the robot prim
+  base_link: base_link
+  panda_link0: panda_link0
+  panda_link7: panda_link7
+  panda_hand: panda_hand
+  panda_leftfinger: panda_leftfinger
+  panda_rightfinger: panda_rightfinger
+mount: {type: none}
+base:
+  joints: [dummy_base_prismatic_x_joint, dummy_base_prismatic_y_joint, dummy_base_revolute_z_joint]
+  root_link: base_link
+  arm_mount: [0.30, 0.0, 0.28]           # panda_link0 in base_link (base_to_arm_mount + panda_arm_mount joints)
+  footprint: [0.96, 0.79]                 # length (x), width (y) of the Ridgeback body
+  max_speed: 0.5                          # m/s
+  max_yaw_rate: 0.8                       # rad/s
+  accel: 0.5                              # m/s^2
+  drive: {stiffness: 1.0e6, damping: 1.0e4, max_effort: 1.0e5}
+arm:
+  joints: [panda_joint1, panda_joint2, panda_joint3, panda_joint4, panda_joint5, panda_joint6, panda_joint7]
+  home: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+  tuck: [0.0, -1.2, 0.0, -2.8, 0.0, 1.7, 0.785]   # carried pose while the base drives
+  kinematics: {base_link: panda_link0, tip_link: panda_hand, tcp: [0.0, 0.0, 0.1034]}
+  limits:                               # the asset's joint limits are tighter than the Lula URDF's
+    panda_joint4: [-3.0, -0.07]
+    panda_joint6: [-0.0175, 2.95]
+  drive: {stiffness: 6000.0, damping: 300.0, max_effort: 300.0}
+  solver: {position_iterations: 32, velocity_iterations: 4}
+gripper:
+  type: parallel
+  joints: [panda_finger_joint1, panda_finger_joint2]
+  open: [0.04, 0.04]
+  closed: [0.0, 0.0]
+  drive: {stiffness: 20000.0, damping: 400.0, max_effort: 70.0}
+  finger_links: [panda_leftfinger, panda_rightfinger]
+  pad_friction: {static: 1.6, dynamic: 1.4}
+control:
+  type: joint_position
+  hz: 20
+wrist_link: panda_hand
+notes: Base virtual joints are position-driven (holonomic, no wheel dynamics); Lula URDF used for the Panda chain.

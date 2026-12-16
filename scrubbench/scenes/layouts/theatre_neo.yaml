@@ -1,0 +1,105 @@
+# The WardZero theatre with the 1X NEO (copy of theatre_g1) instead of the Piper: tray logistics between the back table and the
+# instrument side table. The Piper's instrument table, rack and the people stay as in theatre_piper.
+frame: world
+description: NEO humanoid walks to stations and carries instrument trays inside the operating theatre
+base_layout: wardzero
+wardzero_layers: [or_suite, dressing_theatre, wing_shell, lighting]
+theatre_bounds: [[17.93, -24.45], [27.93, -14.45]]
+hide_props: []
+robot:
+  embodiment: neo
+  pos: [26.40, -17.20, 0.80]       # pelvis; z is overwritten by base.height
+  yaw: 3.1416
+objects:
+  instrument_table: {pos: [24.07, -18.23, 0.0], yaw: 0.0}
+  tool_rack: {parent: instrument_table, pos: [-0.08, 0.0, 0.78], yaw: 0.0}
+  surgeon: {wardzero: true}
+station:
+  pos: [23.68, -17.98, 0.0]
+  top: 0.90
+  stand: [0.06, 0.06]
+  variants:
+    mayo_tray:
+      size: [0.30, 0.22]
+      regions: {left: [-0.08, 0.0], centre: [0.0, 0.0], right: [0.08, 0.0]}
+basket_class: {}
+sterile_no_go:
+  - name: operating_table_field
+    min: [22.70, -20.20, 0.0]
+    max: [23.46, -17.90, 1.60]
+cameras:
+  scene:                             # from the far corner past the side table: back table, aisle, side table and
+    pos: [27.70, -18.60, 2.40]       # nurse all in frame, the G1 seen side-on, no ceiling boom in front
+    target: [25.40, -16.90, 0.90]
+    resolution: [640, 360]
+    fov_deg: 75
+  overview:
+    pos: [22.60, -15.40, 2.90]
+    target: [25.20, -17.40, 0.80]
+    resolution: [640, 360]
+    fov_deg: 70
+  ceiling:                           # top-down over the aisle: back table, route, side table and nurse
+    pos: [25.40, -16.70, 3.40]
+    target: [25.45, -17.10, 0.80]
+    resolution: [640, 360]
+    fov_deg: 85
+  head:                              # on the robot: looks ahead and down at the hands
+    link: link_head
+    offset: [0.10, 0.0, 0.05]
+    look: [1.0, 0.0, -0.55]
+    up: [0.0, 0.0, 1.0]
+    resolution: [640, 360]
+    fov_deg: 80
+receiver: {extend: [0.04, 0.0, -0.08], handle_frac: 0.86}
+humans:
+  surgeon:
+    character: original_male_adult_medical_01/male_adult_medical_01.usd
+    attire: surgeon
+    pos: [23.86, -18.93, 0.0]
+    heading_deg: 180
+    pose: hands_on_field
+  scrub_nurse:                      # receives the tray from the G1 (X-02); otherwise stands by the side table
+    character: F_Medical_01/F_Medical_01.usd
+    attire: scrub_nurse
+    pos: [25.05, -17.15, 0.0]
+    heading_deg: 0
+    pose: idle
+  circulating_nurse:                # crosses the aisle to the side table and back (tasks with people_moving)
+    character: original_female_adult_medical_01/female_adult_medical_01.usd
+    attire: circulating_nurse
+    pos: [27.40, -17.75, 0.0]
+    heading_deg: 180
+    pose: idle
+    walk:
+      route: [[27.40, -17.75], [25.55, -17.80]]
+      pauses: {1: 2.0}
+      speed: 1.0
+      loop: true
+      start_delay_s: 3.0
+  anaesthetist:
+    character: M_Medical_01/M_Medical_01.usd
+    attire: anaesthetist
+    pos: [23.05, -20.55, 0.0]
+    heading_deg: 90
+    pose: anaesthetist
+  patient:
+    character: original_female_adult_business_02/female_adult_business_02.usd
+    attire: patient
+    pos: [23.08, -18.35, 0.98]
+    heading_deg: 90
+    roll_deg: -90
+    pose: supine
+hide_objects: [surgeon]
+equipment:
+  back_table: {builder: side_table, pos: [25.80, -15.55, 0.0], yaw: 0.0, params: {top: [0.60, 0.45], height: 0.85}}
+  tray_table: {builder: side_table, pos: [24.95, -18.30, 0.0], yaw: 1.5708, params: {top: [0.60, 0.45], height: 0.85}}
+carry_objects:
+  ultrasound_unit: {builder: portable_device, pos: [25.80, -15.55, 0.85], yaw: 0.0, params: {size: [0.36, 0.24, 0.15], handle_z: 0.065, mass: 1.5}}
+  # instrument_tray: {builder: instrument_tray, pos: [25.80, -15.55, 0.85], yaw: 0.0, params: {size: [0.40, 0.28], mass: 1.2}}
+waypoints:                           # x, y, heading (rad): where the robot stands for each step
+  start: [26.40, -17.20, 3.1416]
+  back_table: [25.80, -16.12, 1.5708]
+  aisle: [25.95, -17.30, -1.5708]
+  tray_table: [25.52, -18.30, 3.1416]
+  nurse: [25.85, -17.15, 3.1416]     # in front of the scrub nurse, tray held out between them
+station_names: {back_table: back table, tray_table: instrument side table, nurse: scrub nurse}

@@ -62,6 +62,18 @@ class HumanoidEnv:
             self.w.walkers.reset(self.people_moving, np.random.default_rng([seed, 11]))
         self.separation = {"min_m": None, "yield_steps": 0, "yields": 0}
         self.yielding = False
+        if self.task.oracle == "walk_to_station":         # X-05: nothing carried, walk to a named station
+            names = self.lay.get("station_names", {})
+            goals = (self.task.randomisation or {}).get("goal") or list(names)
+            self.goal_name = str(rng.choice(goals))
+            self.goal_pose = [float(v) for v in wp[self.goal_name]]
+            self.tray = next(iter(self.lay["carry_objects"]))
+            self.handover_to, self.goal = None, None
+            self.instruction = str(rng.choice(self.task.instruction_templates)).format(
+                station=names.get(self.goal_name, self.goal_name.replace("_", " ")))
+            for _ in range(10):
+                self.w.step()
+            return self.observe()
         self.handover_to = self.route.get("handover_to")
         if self.handover_to:
             self.w.human_rest(self.handover_to)
@@ -153,9 +165,9 @@ class HumanoidEnv:
     # ---- scripted oracle --------------------------------------------------------------------
     def _arms(self):
         if not hasattr(self, "_g1"):
-            from scrubbench.embodiments.g1_arms import G1Arms
+            from scrubbench.embodiments.humanoid_arms import make_arms
 
-            self._g1 = G1Arms()
+            self._g1 = make_arms(self.w.emb)
         return self._g1
 
     def _hands_to(self, centre, lateral, name, seconds, pitch_down=0.0):
@@ -220,6 +232,13 @@ class HumanoidEnv:
             for _ in range(n):
                 yield
 
+        if self.task.oracle == "walk_to_station":
+            self.subtask = 10
+            b.go_to(*self.goal_pose)
+            while not b.arrived():
+                yield
+            yield from wait(10)
+            return
         lat = self._tray_handle_lateral()
         tab_h = self._handle_height()       # handle grip above the object's bottom
         self.subtask = 10
@@ -281,9 +300,11 @@ class HumanoidEnv:
         in the hands?"""
         T = self.w.object_T(self.tray)
         out = {}
-        for link in self.w.carry_links:
-            side = "left" if link.startswith("left") else "right"
-            palm = (self.w.link_T(link) @ np.array([0.10, 0.0, 0.0, 1.0]))[:3]
+        arms = self.w.emb.base.get("arms") or {}
+        off = np.append(np.asarray(arms.get("palm", [0.10, 0.0, 0.0]), float), 1.0)   # palm centre in the hand link
+        for k, link in enumerate(self.w.carry_links):
+            side = ("left", "right")[k] if len(self.w.carry_links) == 2 else link
+            palm = (self.w.link_T(link) @ off)[:3]
             tabs = [(T @ np.array([sg * (lat - 0.008), 0.0, self._handle_height(), 1.0]))[:3] for sg in (1.0, -1.0)]
             out[side] = round(1000 * min(float(np.linalg.norm(palm - t)) for t in tabs), 1)
         return out
@@ -357,6 +378,13 @@ class HumanoidEnv:
         return ok, out
 
     def _evaluate(self):
+        if self.task.oracle == "walk_to_station":
+            b, g = self.w.base, self.goal_pose
+            d = math.hypot(b.x - g[0], b.y - g[1])
+            herr = abs(math.degrees((b.yaw - g[2] + math.pi) % (2 * math.pi) - math.pi))
+            checks = {"base_at_goal": d <= float(self.task.success.get("goal_tolerance_m", 0.15)) and herr <= 10.0}
+            return all(checks.values()), {"checks": checks, "base_dist_m": d, "base_heading_err_deg": herr,
+                                          "goal": self.goal_name}
         T = self.w.object_T(self.tray)
         succ = self.task.success
         tilt = math.degrees(math.acos(np.clip(T[2, 2], -1, 1)))
@@ -429,5 +457,7 @@ def run_episode(env, seed, record=True, realtime=False, cameras=(), versions=Non
     if rec is not None:
         rec.extra["subtask_plan"] = rec.extra.get("plan") or subtasks.plan_text(task.oracle)
         rec.extra["route"] = env.route
-        path = rec.save(ok, {k: v for k, v in outcome.items() if k != "checks"}, env.events, versions or {})
+        rec.save(ok, {k: v for k, v in outcome.items() if k != "checks"}, env.events, versions or {}, promote=False)
+        # success-only dataset: a rejected episode goes to failures/ (kept for debugging), never to raw/
+        path = rec.promote("raw" if ok else "failures")
     return {"ok": ok, "error": error, "outcome": outcome, "path": path, "steps": env.t}

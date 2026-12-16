@@ -76,6 +76,8 @@ ORACLE_PHASES = {
     "walk_to_station": [10],
     # mobile (ridgeback_franka): park-and-manipulate
     "go_to_station": [17],
+    "fetch_and_handover": [17, 1, 2, 17, 3, 4, 5, 14],
+    "fetch_to_mayo": [17, 1, 2, 17, 8, 14],
     "mobile_tray_fetch": [17, 18, 19, 20, 14],
     "mobile_carry": [17, 18, 19, 20, 14],
     "mobile_place": [17, 1, 2, 17, 20, 14],

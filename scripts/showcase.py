@@ -70,11 +70,24 @@ def main():
     vdir = paths.data_root() / "videos"
     vdir.mkdir(parents=True, exist_ok=True)
     bookf = vdir / "showcase.json"
-    book = json.loads(bookf.read_text()) if bookf.exists() else {}
+    def read():
+        return json.loads(bookf.read_text()) if bookf.exists() else {}
+
+    def save(tid, rec):
+        # read-modify-write per task: several showcase processes (one per runner queue) share the file
+        b = read()
+        b[tid] = rec
+        tmp = bookf.with_suffix(".tmp")
+        tmp.write_text(json.dumps(b, indent=1))
+        tmp.replace(bookf)
+
     tasks = [registry.get(t) for t in a.tasks] if a.tasks else [t for t in registry.runnable() if not t.i4h]
     for t in tasks:
+        book = read()
         if book.get(t.id, {}).get("episode") and t.id not in a.redo:
             continue
+        if t.id in a.redo:
+            book.pop(t.id, None)
         rec = book.setdefault(t.id, {"name": t.name, "tried": []})
         for k in range(a.max_seeds):
             seed = a.seed0 + k
@@ -90,11 +103,11 @@ def main():
                     shutil.copyfile(mp4, dst)
                     rec["videos"].append(str(dst))
                 break
-            bookf.write_text(json.dumps(book, indent=1))
-        bookf.write_text(json.dumps(book, indent=1))
+            save(t.id, rec)
+        save(t.id, rec)
         index(vdir)
         log(t.id, "video" if rec.get("episode") else "NO accepted episode", rec.get("episode", ""))
-    log("done", {k: bool(v.get("episode")) for k, v in book.items()})
+    log("done", {k: bool(v.get("episode")) for k, v in read().items()})
 
 
 if __name__ == "__main__":

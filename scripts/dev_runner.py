@@ -25,7 +25,7 @@ RELOAD = ["scrubbench.utils.se3", "scrubbench.embodiments.kinematics", "scrubben
           "scrubbench.sim.world", "scrubbench.oracles.grasps", "scrubbench.oracles.collision", "scrubbench.oracles.motion", "scrubbench.humans.receiver",
           "scrubbench.tasks.subtasks", "scrubbench.tasks.params", "scrubbench.tasks.predicates", "scrubbench.core.schema",
           "scrubbench.core.registry", "scrubbench.yield_stats",
-          "scrubbench.env", "scrubbench.oracles.tasks", "scrubbench.collector",
+          "scrubbench.env", "scrubbench.oracles.tasks", "scrubbench.oracles.mobile", "scrubbench.collector",
           "scrubbench.embodiments.humanoid", "scrubbench.sim.humanoid_world",
           "scrubbench.humanoid_env"]
 jobs = paths.build_dir() / "dev" / ("jobs" if not a.queue else f"jobs_{a.queue}")
@@ -45,7 +45,7 @@ def run(job):
     task = mods["scrubbench.core.registry"].get(job["task"])
     if mods["scrubbench.embodiments.spec"].load(task.embodiments[0]).kind == "humanoid":
         return run_humanoid(job, task, mods)
-    want = mods["scrubbench.env"].station_for(task)
+    want = (task.layout or "theatre_piper", mods["scrubbench.env"].station_for(task))
     anns = tuple(job.get("annotators", ()))
     if anns == ("all",):
         anns = tuple(mods["scrubbench.sim.annotations"].KINDS)
@@ -55,7 +55,8 @@ def run(job):
         SimWorld = mods["scrubbench.sim.world"].SimWorld
         if world is not None:
             world.close()
-        world = SimWorld(app, cameras=jc, rebuild=job.get("rebuild", False), station=want, annotators=anns)
+        world = SimWorld(app, layout=want[0], cameras=jc, rebuild=job.get("rebuild", False), station=want[1],
+                         annotators=anns)
         world._anns, world._cams = anns, jc
         station = want
     if getattr(world, "kind", "arm") != "arm":

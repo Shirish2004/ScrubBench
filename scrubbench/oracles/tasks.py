@@ -36,7 +36,7 @@ class Skills:
 
         names = list(self.env.lengths)
         self.radii = {n: max(self.lay.instrument(n).width, self.lay.instrument(n).thickness) / 2 + 0.002 for n in names}
-        stroke = getattr(piper, "FINGER_STROKE", 0.035)
+        stroke = float(abs(self.w.emb.gripper["open"][0])) if hasattr(self.w, "emb") else piper.FINGER_STROKE
         cam = self.lay.cfg.get("cameras", {}).get("wrist", {})
         extras = [(cam["offset"], 0.022)] if "offset" in cam and "link" in cam else []   # wrist camera body
         self.robot_model = collision.RobotModel(self.w.kin, self.w.base_T, stroke, extras=extras)
@@ -84,7 +84,7 @@ class Skills:
         from scrubbench.embodiments import piper
 
         I = self.lay.instrument(name)
-        stroke = getattr(piper, "FINGER_STROKE", 0.035)
+        stroke = float(abs(self.w.emb.gripper["open"][0])) if hasattr(self.w, "emb") else piper.FINGER_STROKE
         return float(np.clip((I.thickness / 2 + 0.012) / stroke, 0.55, 1.0))
 
     def _present_check(self, name):
@@ -106,7 +106,13 @@ class Skills:
         mid = (elbow + wrist) / 2
         world.add_capsule("person:surgeon:forearm", elbow, mid, 0.055)
         world.add_capsule("person:surgeon:wrist:hand", mid, wrist, WRIST_R)
-        ch = collision.Checker(self.robot_model, world, margin=self.checker.margin)
+        m, rm = self.m, self.robot_model
+        pb = getattr(self, "present_base_T", None)      # mobile: judged from where the base will park to hand over
+        if pb is not None:
+            m = Motion(self.w.kin, pb, self.m.q, opening=self.m.opening, hz=self.env.hz)
+            rm = collision.RobotModel(self.w.kin, pb, self.robot_model.stroke, extras=self.robot_model.extras) \
+                if hasattr(self.robot_model, "stroke") else collision.RobotModel(self.w.kin, pb, 0.04)
+        ch = collision.Checker(rm, world, margin=self.checker.margin)
         ch.min_held_z = None
         f = self.lay.receiver_finger_dir()
         I = self.lay.instrument(name)
@@ -122,7 +128,7 @@ class Skills:
             ch.held = (rel, L, r)
             best = -1.0
             for P in grasps.presentation_candidates(target, f, L, hf, rel)[::3]:   # spread over all rolls/yaws
-                q = self.m.solve(P, strict=False, wide=True)
+                q = m.solve(P, strict=False, wide=True)
                 if q is not None:
                     stats["reachable"] += 1
                     c, who = ch.clearance(q, opening=0.0)
@@ -210,6 +216,13 @@ class Skills:
     def zg(self, name):
         return self.lay.instrument(name).grasp_range[0] + 0.012
 
+    def rebase(self):
+        """After the base has moved: plan the arm from the base pose actually reached."""
+        T = self.w.sync_base() if hasattr(self.w, "sync_base") else self.w.base_T
+        self.m.base_T, self.m.base_inv = T, np.linalg.inv(T)
+        self.robot_model.base_T = T
+        self.bp = T[:3, 3]
+
     def phase(self, k):
         self.env.subtask = k
 
@@ -242,7 +255,12 @@ class Skills:
             yield from self.m.hold(3)
             if self.env.robot_holding() == name and self.inst(name)[2, 3] - z0 > 0.015:
                 break
-            self.env.events.append((self.env.t, "grasp_slipped", name))
+            Ti = self.inst(name)
+            tcp = self.w.tcp_T()[:3, 3]
+            ax = Ti[:3, 2]
+            d = np.linalg.norm((Ti[:3, 3] - tcp) - ((Ti[:3, 3] - tcp) @ ax) * ax)
+            self.env.events.append((self.env.t, "grasp_slipped", f"{name} (opening {self.w.gripper_opening():.2f}, "
+                                    f"tcp {d * 1000:.0f} mm off the axis, lifted {(Ti[2, 3] - z0) * 1000:.0f} mm)"))
             yield from self.m.grip(OPEN, 8)
             yield from self.m.move_l(grasps.offset(self.m.tcp(), local=[0, 0, -0.09]), speed=0.12, strict=False)
             yield from self.m.hold(10)
@@ -365,7 +383,11 @@ class Skills:
         self.phase(6)
         T = self.inst(name)
         zg = self.zg(name)
-        back = self._toward_base(T[:3, 3]) * 0.08 + np.array([0, 0, 0.05])
+        tb = self._toward_base(T[:3, 3])
+        # come in and leave toward the base and up; with the hand close in front of the base the arm cannot fold
+        # back further, so straight up (or up and a little outward) instead
+        backs = [tb * 0.08 + np.array([0, 0, 0.05]), np.array([0, 0, 0.06]), -tb * 0.03 + np.array([0, 0, 0.05]), tb * 0.08]
+        back = backs[0]
         plan = None
         app = T[:3, 3] - self.bp
         app[2] = 0.0
@@ -384,18 +406,57 @@ class Skills:
                     across = 1.0 - abs(G[:3, 1] @ T[:3, 1])
                     cands.append((-(G[:3, 2] @ app) + 0.01 * abs(pitch) + 0.8 * across, G))
         cands.sort(key=lambda c: c[0])
-        for _, G in cands[:48]:
-            if not (self.reach(G) and self.reach(grasps.offset(G, world=back))):
+        n_reach, n_clear = 0, 0
+        self.sync_collision()
+
+        def body_clear(q):
+            # nothing of the arm may touch the surgeon's body or arm; only the receiving hand may be touched
+            c, who = self.checker.clearance(q)
+            return c > 0.01 or not str(who).startswith("person:") or str(who).endswith(":hand")
+
+        # every grasp is tried (with the receiving hand high, only grasps ranked past the first few reach); among
+        # the feasible ones the robot takes the one with the least joint travel: home -> hand -> back to the slot
+        options = []
+        for _, G in cands:
+            if G[2, 2] > 0.3:                # approaching upward, from under the palm: the hand is in the way
                 continue
+            qg = self.m.solve(G, strict=False, wide=True)
+            if qg is None:
+                continue
+            b_q = None
+            for b_ in backs:
+                qb = self.m.solve(grasps.offset(G, world=b_), q0=qg, strict=False)
+                if qb is not None and body_clear(qb):
+                    b_q = (b_, qb)
+                    break
+            if b_q is None:
+                continue
+            n_reach += 1
+            if not body_clear(qg):
+                continue
+            n_clear += 1
+            travel = np.linalg.norm(b_q[1] - self.m.q) + np.linalg.norm(qg - b_q[1])
             if then_slot:
                 rel = np.linalg.inv(G) @ T
-                slots = [sp for sp in self.slot_poses(name, rel) if self.reach(sp[0]) and self.reach(sp[1])]
-                if not slots:
+                best_slot = None
+                for sp in self.slot_poses(name, rel):
+                    qs = self.m.solve(sp[0], q0=qg, strict=False)
+                    if qs is not None and self.reach(sp[1]):
+                        d = np.linalg.norm(qs - qg)
+                        best_slot = d if best_slot is None else min(best_slot, d)
+                if best_slot is None:
                     continue
-            plan = G
-            break
+                travel += best_slot
+            options.append((travel, G, b_q[0]))
+            if len(options) >= 10:
+                break
+        if options:
+            options.sort(key=lambda o: o[0])
+            _, plan, back = options[0]
         if plan is None:
-            raise PlanError(f"no grasp on the {name} in the surgeon's hand with a reachable return")
+            raise PlanError(f"no grasp on the {name} in the surgeon's hand with a reachable return "
+                            f"({n_reach} of {len(cands)} grasps reachable, {n_clear} clear of the surgeon; instrument "
+                            f"at {np.round(T[:3, 3], 3).tolist()})")
         G = plan
         yield from self.m.move_j(grasps.offset(G, world=back))
         yield from self.m.move_l(G, speed=0.1)
@@ -629,7 +690,7 @@ def kit_list(env):
         if k:
             env.instruction = f"{env.params['instruction']} (now the {name.replace('_', ' ')})"
         yield from s.pick_from_rack(name, site=True)
-        yield from s.place_on(name, env.layout.mayo_region(side), axis=[0.0, 1.0, 0.0], axis_tol_deg=35.0)
+        yield from s.place_on(name, env.layout.mayo_region(side))
     yield from s.home()
 
 
@@ -651,4 +712,8 @@ ORACLES = {"handover": handover, "handover_recover": handover, "handover_sequenc
 
 
 def make_oracle(env):
+    if env.task.oracle not in ORACLES:
+        from scrubbench.oracles import mobile
+
+        return mobile.ORACLES[env.task.oracle](env)
     return ORACLES[env.task.oracle](env)

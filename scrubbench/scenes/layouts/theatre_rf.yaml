@@ -1,0 +1,138 @@
+# Track B: the Clearpath Ridgeback-Franka in the WardZero theatre. The robot takes the scrub nurse's place:
+# instrument table (rack) against the back wall, Mayo stand in the aisle, the surgeon at the operating table.
+# waypoints are base parking poses (x, y, heading); nav.graph lists the straight corridors between them.
+frame: world
+description: 'Ridgeback-Franka in the WardZero theatre: instrument table at the back wall, Mayo stand in the aisle'
+base_layout: wardzero
+wardzero_layers: [or_suite, dressing_theatre, wing_shell, lighting]
+theatre_bounds:
+- [17.93, -24.45]
+- [27.93, -14.45]
+hide_props: []
+robot:
+  embodiment: ridgeback_franka
+  pos: [26.3, -17.95, 0.0]
+  yaw: 3.1416
+objects:
+  instrument_table:
+    pos: [25.8, -15.4, 0.0]
+    yaw: 1.5708
+  tool_rack:
+    parent: instrument_table
+    pos: [-0.08, 0.0, 0.78]
+    yaw: 0.0
+  surgeon: {wardzero: true}
+station:
+  pos: [24.95, -18.3, 0.0]
+  top: 0.9
+  stand: [0.06, 0.06]
+  variants:
+    mayo_tray:
+      size: [0.3, 0.22]
+      regions:
+        left: [-0.08, 0.0]
+        centre: [0.0, 0.0]
+        right: [0.08, 0.0]
+basket_class: {scalpel_handle: sharp, scissors: sharp, needle_driver: blunt, adson_forceps: blunt, angled_tweezers: blunt}
+sterile_no_go:
+- name: operating_table_field
+  min: [22.7, -20.2, 0.95]
+  max: [23.46, -17.9, 1.6]
+cameras:
+  scene:
+    pos: [27.7, -18.9, 2.4]
+    target: [25.2, -17.1, 0.8]
+    resolution: [640, 360]
+    fov_deg: 80
+  wrist:
+    link: panda_hand
+    offset: [0.06, 0.0, 0.02]
+    look: [-0.25, 0.0, 1.0]
+    up: [1.0, 0.0, 0.0]
+    resolution: [640, 360]
+    fov_deg: 75
+  overview:
+    pos: [22.65, -16.2, 2.6]
+    target: [25.2, -17.4, 0.8]
+    resolution: [640, 360]
+    fov_deg: 70
+  ceiling:
+    pos: [25.2, -17.2, 3.4]
+    target: [25.22, -17.3, 0.8]
+    resolution: [640, 360]
+    fov_deg: 95
+receiver:
+  extend: [0.06, 0.0, 0.04]
+  handle_frac: 0.86
+humans:
+  surgeon:
+    character: original_male_adult_medical_01/male_adult_medical_01.usd
+    attire: surgeon
+    pos: [23.86, -18.93, 0.0]
+    heading_deg: 180
+    pose: reach_receiver
+    wrist_offset: [0.06, 0.0, 0.0]
+    receive: {forward: 0.24, right: 0.33, height: 1.06, outward_deg: -45.0, instrument_diag_deg: 34.0, offer_drop: 0.1}
+  circulating_nurse:
+    character: original_female_adult_medical_01/female_adult_medical_01.usd
+    attire: circulating_nurse
+    pos: [27.4, -16.75, 0.0]
+    heading_deg: 180
+    pose: idle
+    walk:
+      route:
+      - [27.4, -16.75]
+      - [26.2, -16.75]
+      - [26.2, -18.95]
+      pauses: {1: 1.5}
+      speed: 1.0
+      loop: true
+      start_delay_s: 2.0
+  anaesthetist:
+    character: M_Medical_01/M_Medical_01.usd
+    attire: anaesthetist
+    pos: [23.05, -20.55, 0.0]
+    heading_deg: 90
+    pose: anaesthetist
+  patient:
+    character: original_female_adult_business_02/female_adult_business_02.usd
+    attire: patient
+    pos: [23.08, -18.35, 0.98]
+    heading_deg: 90
+    roll_deg: -90
+    pose: supine
+hide_objects: [surgeon]
+extra_instruments:
+  syringe:
+    builder: syringe
+    params: {cap_len: 0.028, barrel_len: 0.085, barrel_r: 0.0085, plunger_len: 0.042, mass: 0.022}
+    holder:
+      parent: instrument_table
+      pos: [-0.19, -0.33, 0.78]
+      params:
+        inner: [0.022, 0.022]
+        height: 0.04
+        base: 0.006
+    stations: [mayo_tray, sharps_container]
+    pretty: syringe
+waypoints:
+  start: [26.3, -17.95, 3.1416]
+  instrument_table: [25.8, -16.41, 1.5708]
+  mayo_stand: [25.66, -18.3, 3.1416]
+  surgeon: [23.98, -18.15, 3.1416]
+  aisle: [26.3, -17.2, 3.1416]
+  surgeon_approach: [24.35, -17.8, 3.1416]
+  door: [26.9, -19.6, -1.5708]
+  aisle_south: [25.66, -17.8, 3.1416]
+station_names: {instrument_table: instrument table, mayo_stand: Mayo stand, surgeon: surgeon, door: theatre door}
+nav:
+  graph:
+  - [start, aisle]
+  - [aisle, instrument_table]
+  - [aisle, aisle_south]
+  - [aisle_south, mayo_stand]
+  - [aisle_south, surgeon_approach]
+  - [surgeon_approach, surgeon]
+  - [aisle, door]
+  - [mayo_stand, door]
+  clearance_m: 0.1

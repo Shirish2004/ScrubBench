@@ -1,0 +1,65 @@
+# 1X NEO (alpha 1.5) from the Isaac 6.0 asset pack: isaac:Robots/1X/Neo/Neo.usd. Licence: NVIDIA 3D Content
+# Sharing Agreement (used from the user's Isaac asset root; not copied into this repository, see NOTICE).
+# 33 revolute joints, no finger joints: grasps are support grasps (a tray between the wrists).
+# control.type kinematic_base: the pelvis follows a planned floor path (no balance controller), the legs play a gait
+# cycle, the arms blend between named joint poses. Signs follow the USD limits: hip_y < 0 swings the leg forward,
+# knees bend positive, shoulder_y < 0 raises the arm forward, elbow_y < 0 bends the elbow.
+name: neo
+display_name: 1X NEO (alpha 1.5)
+kind: humanoid
+robot_type: 1x_neo
+asset: isaac:Robots/1X/Neo/Neo.usd
+links:
+  link_pelvis: link_pelvis
+  link_torso: link_torso
+  link_head: link_head
+  link_l_hand: link_l_hand
+  link_r_hand: link_r_hand
+mount: {type: none}
+base:
+  root_link: link_pelvis
+  height: 0.80
+  max_speed: 0.40
+  max_yaw_rate: 0.8
+  stride: 0.42
+  gait: {hip_pitch: 0.38, knee: 0.55, ankle_pitch: 0.22, arm_swing: 0.22}
+  gait_joints:                 # gait role -> joint per side; sign multiplies the G1-convention amplitude
+    hip_pitch: {left: j_l_hip_y, right: j_r_hip_y, sign: 1.0}
+    knee: {left: j_l_upperknee_y, right: j_r_upperknee_y, sign: 1.0}
+    ankle_pitch: {left: j_l_ankle_y, right: j_r_ankle_y, sign: 1.0}
+    shoulder_pitch: {left: j_l_shoulder_y, right: j_r_shoulder_y, sign: 1.0}
+  carry_links: [link_l_hand, link_r_hand]
+  arms:                        # arm IK chains read from the USD joint frames (embodiments/usd_chain.py)
+    source: usd
+    base: link_pelvis
+    tips: {left: link_l_hand, right: link_r_hand}
+    palm: [0.0, 0.0, -0.075]   # palm centre in the hand link (the hand hangs along -z at the zero pose)
+    hand_axes: [[0, 0, -1], [0, 1, 0], [1, 0, 0]]   # link x = up, y = left, z = -fingers
+    locked: [j_spine_y, j_spine_z]
+  poses:
+    stand:
+      j_l_hip_y: -0.10
+      j_r_hip_y: -0.10
+      j_l_upperknee_y: 0.20
+      j_r_upperknee_y: 0.20
+      j_l_ankle_y: -0.10
+      j_r_ankle_y: -0.10
+      j_l_shoulder_x: 0.12
+      j_r_shoulder_x: -0.12
+      j_l_elbow_y: -0.30
+      j_r_elbow_y: -0.30
+    reach:
+      j_l_shoulder_y: -0.45
+      j_r_shoulder_y: -0.45
+      j_l_elbow_y: -0.50
+      j_r_elbow_y: -0.50
+    carry:
+      j_l_shoulder_y: -0.60
+      j_r_shoulder_y: -0.60
+      j_l_elbow_y: -0.80
+      j_r_elbow_y: -0.80
+  drive: {stiffness: 400.0, damping: 40.0, max_effort: 300.0}
+control:
+  type: kinematic_base
+  hz: 20
+notes: No finger joints (support grasps only); arm IK from the USD joint frames, spine locked.

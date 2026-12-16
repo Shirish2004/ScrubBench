@@ -17,7 +17,7 @@ from scrubbench import paths
 CONFIGS = Path(__file__).parent / "configs"
 KINDS = ("arm", "dual_arm", "humanoid", "mobile_manipulator")
 CONTROLLERS = {"arm": ("joint_position",), "dual_arm": ("joint_position",),
-               "humanoid": ("kinematic_base", "policy"), "mobile_manipulator": ("kinematic_base",)}
+               "humanoid": ("kinematic_base", "policy"), "mobile_manipulator": ("kinematic_base", "joint_position")}
 
 
 @dataclass
@@ -46,6 +46,11 @@ class EmbodimentSpec:
     @property
     def arm_joints(self):
         return list(self.arm.get("joints", []))
+
+    @property
+    def base_joints(self):
+        """Virtual planar joints (x, y, yaw) of a mobile base driven in joint space; empty for a fixed base."""
+        return list(self.base.get("joints", []))
 
     @property
     def gripper_joints(self):
@@ -89,7 +94,11 @@ class EmbodimentSpec:
         from scrubbench.embodiments.kinematics import SerialChain
 
         k = self.arm["kinematics"]
-        return SerialChain.from_urdf(self.urdf_path(), k["base_link"], k["tip_link"], tcp=k.get("tcp", [0, 0, 0]))
+        kin = SerialChain.from_urdf(self.urdf_path(), k["base_link"], k["tip_link"], tcp=k.get("tcp", [0, 0, 0]))
+        for j, (lo, hi) in (self.arm.get("limits") or {}).items():   # the simulated asset's limits, when tighter
+            i = kin.names.index(j)
+            kin.lower[i], kin.upper[i] = max(kin.lower[i], lo), min(kin.upper[i], hi)
+        return kin
 
     def finger_targets(self, opening):
         if not self.gripper_joints:
@@ -122,7 +131,8 @@ class EmbodimentSpec:
         if not self.asset_path().exists():
             todo.append(f"convert the robot to USD and save it at assets/{self.asset} "
                         f"(scrubbench convert-urdf --urdf <file> --out assets/{Path(self.asset).parent})")
-        if self.kind in ("arm", "dual_arm"):
+        arm_like = self.kind in ("arm", "dual_arm") or (self.kind == "mobile_manipulator" and self.arm.get("kinematics"))
+        if arm_like:
             if not self.arm_joints:
                 err.append("arm.joints is empty")
             if len(self.home) != len(self.arm_joints):
@@ -149,7 +159,8 @@ class EmbodimentSpec:
                 err.append("base.root_link must be listed under links (or give a urdf)")
             if ctrl == "policy" and not self.base.get("policy"):
                 todo.append("control.type policy needs base.policy (a .pt/.onnx locomotion policy)")
-            todo.append("whole-body reaching (arm IK) is not written for humanoids yet: tasks use named poses "
+            if self.kind == "humanoid":
+                todo.append("whole-body reaching (arm IK) is not written for humanoids yet: tasks use named poses "
                         "(base.poses) and the tray carry in scrubbench/embodiments/humanoid.py")
         return err, todo
 

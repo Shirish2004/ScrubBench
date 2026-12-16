@@ -45,6 +45,8 @@ class ScrubEnv:
         if getattr(self, "jitter", 0):        # a retry keeps the episode parameters, re-draws everything after them
             self.rng = np.random.default_rng([seed, 1000 + int(self.jitter)])
         self.instruction = self.params["instruction"]
+        if getattr(self.world, "base_idx", None):        # a mobile base starts every episode at the layout pose
+            self.world.reset_base()
         self.t = 0
         self.events = []
         self.outcome = {"requested": self.params.get("instrument"), "dropped": False, "sterile_crossings": 0}
@@ -101,6 +103,12 @@ class ScrubEnv:
         h["receive"] = {**self.layout._receive_base, **RECEIVER_PRESETS.get(preset or "standard", {})}
 
     def offer_to_receiver(self, name, roll_noise_deg=10.0):
+        # handing an instrument back, the surgeon holds it out lower than the hand that receives one (the approved
+        # receive pose is at the top of the Piper's workspace, where it cannot take a handle from the side)
+        drop = float(self.layout.cfg.get("humans", {}).get("surgeon", {}).get("receive", {}).get("offer_drop", 0.0))
+        if drop and not getattr(self.receiver, "_offer_lowered", False):
+            self.receiver.offset = np.asarray(self.receiver.offset, float) + np.array([0.0, 0.0, -drop])
+            self.receiver._offer_lowered = True
         palm = self.receiver.hand_T()[:3, 3]
         L = self.lengths[name]
         z = -self.layout.receiver_finger_dir()
@@ -173,9 +181,21 @@ class ScrubEnv:
         ws = getattr(w, "walkers", None)
         if not ws or not ws.active:
             return None
-        P, R = self._ssm_model().spheres(w.q_arm(), 1.0, None)
+        rm = self._ssm_model()
+        rm.base_T = w.base_T                                  # a mobile base moves the arm with it
+        P, R = rm.spheres(w.q_arm(), 1.0, None)
+        if getattr(w, "base_idx", None):                     # mobile base: its body as spheres along the footprint
+            x, y, yaw = w.base_pose()
+            ln, wd = w.emb.base.get("footprint", [0.9, 0.7])
+            hd = np.array([np.cos(yaw), np.sin(yaw), 0.0])
+            r0 = wd / 2
+            k = max(2, int(np.ceil(ln / wd)) + 1)
+            C = np.array([[x, y, 0.2]]) + np.outer(np.linspace(-(ln - wd) / 2, (ln - wd) / 2, k), hd)
+            P, R = np.vstack([P, C]), np.concatenate([R, np.full(k, r0)])
         keep = (P[:, 2] > 0.05) & (P[:, 2] < 1.9)
         obst = [(p[0], p[1], r + 0.03) for p, r in zip(P[keep][::3], R[keep][::3])]
+        if getattr(w, "base_idx", None):
+            obst += [(c[0], c[1], r0 + 0.03) for c in C]
         b = w.base_T[:3, 3]
         obst.append((b[0], b[1], 0.20))                      # the arm's pedestal
         ws.step(1.0 / self.hz, obst)
@@ -191,6 +211,7 @@ class ScrubEnv:
         w = self.world
         sep = self._people_step()
         if sep is not None:
+            self.ssm["last_sep"] = sep
             self.ssm["min_separation_m"] = sep if self.ssm["min_separation_m"] is None else min(self.ssm["min_separation_m"], sep)
             hold = sep < self.SSM_STOP_M
             if hold and not self.ssm_hold:
@@ -306,6 +327,14 @@ class ScrubEnv:
         o = dict(self.outcome)
         lay = self.layout
         p = self.params
+        if "base_at_goal" in self.success and "goal_pose" in p:
+            g = np.asarray(p["goal_pose"], float)
+            x, y, yaw = self.world.base_pose()
+            o["base_dist_m"] = float(np.hypot(x - g[0], y - g[1]))
+            o["base_heading_err_deg"] = float(abs(np.degrees((yaw - g[2] + np.pi) % (2 * np.pi) - np.pi)))
+            o["base_at_goal"] = o["base_dist_m"] <= float(self.success.get("goal_tolerance_m", 0.15))
+            if "arrival_heading_deg_max" in self.success:
+                o["arrival_heading_deg_max"] = o["base_heading_err_deg"] <= float(self.success["arrival_heading_deg_max"])
         if "no_person_contact" in self.success:
             sep = (getattr(self, "ssm", None) or {}).get("min_separation_m")
             o["no_person_contact"] = sep is None or sep > 0.0
