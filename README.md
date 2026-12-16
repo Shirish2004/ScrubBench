@@ -12,7 +12,7 @@ Each task comes with:
 ## Install
 
 ```bash
-git clone <repo> ScrubBench && cd ScrubBench
+git clone https://github.com/Shirish2004/ScrubBench.git && cd ScrubBench
 pixi install
 pixi run test
 ```
