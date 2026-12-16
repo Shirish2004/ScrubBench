@@ -7,6 +7,17 @@ from scrubbench.utils.se3 import axis_angle, make_T
 OPEN, CLOSED = 1.0, 0.0
 
 
+# distal forearm + gloved wrist: adult wrist circumference ~17 cm (r ~27 mm) plus the glove over the gown cuff
+WRIST_R = 0.035
+# handover: the handle is held this far above the palm centre, in the surgeon's curling fingers (they take it from
+# there), so the gripper jaws stay above the hand instead of being pushed into the palm
+PRESENT_HOVER = np.array([0.0, 0.0, 0.0])
+# handover: the receiving glove may close around the gripper jaws by up to this much (the surgeon's fingers wrap
+# the instrument next to the jaws); forearm, body and everyone else stay strictly clear
+HANDOVER_TOL = 0.04
+RECEIVING = ("person:surgeon:hand", "person:surgeon:wrist:hand")
+
+
 class Skills:
     def __init__(self, env):
         self.env = env
@@ -50,7 +61,7 @@ class Skills:
             world.add_capsule("person:surgeon:forearm", el, mid, 0.055)
             # Distal forearm and the gloved hand: the robot must stay out; the instrument's handle is meant to
             # land here (names ending ":hand" are exempt for the held instrument only).
-            world.add_capsule("person:surgeon:wrist:hand", mid, wr, 0.05)
+            world.add_capsule("person:surgeon:wrist:hand", mid, wr, WRIST_R)
             palm = self.w.human_palms().get("surgeon")
             if palm is not None:
                 collision.hand_box(world, "person:surgeon:hand", wr, palm)
@@ -83,6 +94,7 @@ class Skills:
         from scrubbench.oracles import collision
 
         palm = self.env.receiver.base_T[:3, 3].copy()
+        target = palm + PRESENT_HOVER
         h = self.lay.receiver_hand_dir()
         people = self.w.people_now() if hasattr(self.w, "people_now") else self.lay.cfg.get("humans")
         world = collision.scene_world(self.lay, {}, {}, {}, people)
@@ -92,7 +104,7 @@ class Skills:
         elbow = wrist - 0.26 * h + np.array([0, 0, -0.06])
         mid = (elbow + wrist) / 2
         world.add_capsule("person:surgeon:forearm", elbow, mid, 0.055)
-        world.add_capsule("person:surgeon:wrist:hand", mid, wrist, 0.05)
+        world.add_capsule("person:surgeon:wrist:hand", mid, wrist, WRIST_R)
         ch = collision.Checker(self.robot_model, world, margin=self.checker.margin)
         ch.min_held_z = None
         f = self.lay.receiver_finger_dir()
@@ -108,11 +120,13 @@ class Skills:
             rel = np.linalg.inv(G) @ T
             ch.held = (rel, L, r)
             best = -1.0
-            for P in grasps.presentation_candidates(palm, f, L, hf, rel)[:14]:
+            for P in grasps.presentation_candidates(target, f, L, hf, rel)[::3]:   # spread over all rolls/yaws
                 q = self.m.solve(P, strict=False, wide=True)
                 if q is not None:
                     stats["reachable"] += 1
                     c, who = ch.clearance(q, opening=0.0)
+                    if who in RECEIVING and c > -HANDOVER_TOL:
+                        c = max(c, 0.0) + 0.004 + 0.1 * (c + HANDOVER_TOL)   # tolerated: rank by remaining room
                     best = max(best, c)
                     if c > stats["best"]:
                         stats["best"], stats["who"] = c, who
@@ -156,6 +170,11 @@ class Skills:
                         qp = self.m.solve(grasps.offset(Gy, local=[0, 0, -d]), q0=q, strict=False)
                         c = min(c, ch.clearance(qp, opening=opening)[0] if qp is not None else -1.0)
                     score = c - 0.0004 * abs(dyaw) - 0.0003 * pitch
+                    if flat:
+                        mis = np.degrees(np.arccos(np.clip(abs(Gy[:3, 1] @ thin), 0, 1)))
+                        if mis > 12:
+                            continue                   # an edge-on pinch of a flat handle slips
+                        score -= 0.001 * mis
                     if pcheck is not None:
                         if c < -0.5:
                             continue                   # its approach is not even reachable
@@ -164,11 +183,6 @@ class Skills:
                             continue                   # this grasp would put the gripper on the surgeon's hand
                         c = min(c, pc)
                         score = min(score, pc + 0.004)
-                    if flat:
-                        mis = np.degrees(np.arccos(np.clip(abs(Gy[:3, 1] @ thin), 0, 1)))
-                        if mis > 12:
-                            continue                   # an edge-on pinch of a flat handle slips
-                        score -= 0.001 * mis
                     if best is None or score > best[0]:
                         best = (score, Gy, c, pitch, dyaw)
                 if best is not None and best[2] > 0.012 and best[3] == pitch:
@@ -206,7 +220,12 @@ class Skills:
             self.phase(1)
             T = self.inst(name)
             z0 = T[2, 3]
-            zg = (self.lay.instrument(name).grasp_site if site else self.zg(name)) + 0.006 * k
+            if present:
+                # handover: hold at the box-lock end (as a scrub nurse does) so the gripper stays clear of the
+                # surgeon's palm when the handle is laid into it
+                zg = self.lay.instrument(name).grasp_range[0] + 0.002 + 0.004 * k
+            else:
+                zg = (self.lay.instrument(name).grasp_site if site else self.zg(name)) + 0.006 * k
             o = self.approach_opening(name)
             G = self.rack_grasp(name, zg, o, present=present)
             # narrow the fingers only at the pre-grasp pose, clear of the rack: closing them while still next to
@@ -245,13 +264,13 @@ class Skills:
         L = self.lay.instrument(name).length
         hf = self.env.receiver.cfg.handle_frac
         rel = self.rel(name)
-        palm0 = self._palm()
+        palm0 = self._palm() + PRESENT_HOVER
         hf = min(hf + 0.07, 0.95)       # lay the handle into the palm near its ring end: more room for the gripper
         P, back = self.presentation_plan(name, palm0, L, hf, rel)
         tb = self._toward_base(palm0)
         yield from self.m.move_j(grasps.offset(P, world=back), speed=0.55)
         corr = np.zeros(3)
-        shifted = lambda: grasps.offset(P, world=self._palm() - palm0 + corr)
+        shifted = lambda: grasps.offset(P, world=self._palm() + PRESENT_HOVER - palm0 + corr)
         yield from self.m.move_l(shifted, speed=0.1, track=True, settle=0)
         self.phase(4)
         rec = self.env.receiver
@@ -268,7 +287,7 @@ class Skills:
                 yield from self.m.move_l(shifted, speed=0.1, track=True, settle=0)
                 continue
             hp = (self.inst(name) @ np.array([0.0, 0.0, hf * L, 1.0]))[:3]
-            err = self._palm() - hp
+            err = self._palm() + PRESENT_HOVER - hp
             corr += gain * np.clip(err, -0.01, 0.01)
             q = self.m.solve(shifted(), strict=False)
             if q is not None:
@@ -295,20 +314,24 @@ class Skills:
         backs = [tb * 0.08 + [0, 0, 0.02], f * 0.08 + [0, 0, 0.03], (tb + f) / np.linalg.norm(tb + f) * 0.08 + [0, 0, 0.02],
                  np.array([0, 0, 0.09]), side * 0.07 + [0, 0, 0.04], -side * 0.07 + [0, 0, 0.04],
                  tb * 0.05 + [0, 0, -0.02]]
+        def eff(q):        # clearance with the receiving glove's tolerance applied (nothing else is relaxed)
+            c, who = ch.clearance(q)
+            return c + HANDOVER_TOL if (who in RECEIVING and c > -HANDOVER_TOL) else c
+
         scored = []
         for ci, P in enumerate(cands):                 # fast pass: clearance of every reachable presentation
             q = self.m.solve(P, strict=False, wide=True)
             if q is not None:
-                scored.append((ch.clearance(q)[0] - 0.0002 * ci, ci, P, q))
+                scored.append((eff(q) - 0.0002 * ci, ci, P, q))
         scored.sort(key=lambda x: -x[0])
         best = None
         for _, ci, P, q in scored[:6]:
-            c_end = ch.clearance(q)[0]
+            c_end = eff(q)
             for bi, b in enumerate(backs):
                 qb = self.m.solve(grasps.offset(P, world=b), q0=q, strict=False)
                 if qb is None:
                     continue
-                c = min(c_end, min(ch.clearance(qb + s * (q - qb))[0] for s in np.linspace(0, 1, 6)))
+                c = min(c_end, min(eff(qb + s * (q - qb)) for s in np.linspace(0, 1, 6)))
                 score = c - 0.002 * ci - 0.001 * bi
                 if best is None or score > best[0]:
                     best = (score, P, np.asarray(b, float), c)

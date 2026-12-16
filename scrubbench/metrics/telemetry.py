@@ -115,6 +115,10 @@ class _Safety:
         return best, who, sterile
 
 
+RECEIVING = ("person:surgeon:hand", "person:surgeon:wrist:hand")
+HANDOVER_TOL = 0.04      # same tolerance the handover planner uses (scrubbench.oracles.tasks)
+
+
 def compute(z, meta, safety=True):
     """Per-step arrays (dict name -> (T,) array) and the episode summary (dict)."""
     T = len(z["subtask"])
@@ -271,7 +275,12 @@ def compute(z, meta, safety=True):
         "action_tracking_error_mm_max": stat(track, np.max),
         "person_clearance_min_m": stat(pc, np.min),
         "nearest_person": who[int(np.nanargmin(pc))] if np.isfinite(pc).any() else None,
-        "person_contact_steps": int(np.sum(pc < 0)),
+        # the receiving glove closing round the jaws during a handover (within HANDOVER_TOL) is reported apart
+        # and is not a contact; anything else touching a person is
+        "receiving_hand_contact_steps": int(sum(1 for t in range(T) if pc[t] < 0 and who[t] in RECEIVING
+                                                and pc[t] > -HANDOVER_TOL)),
+        "person_contact_steps": int(sum(1 for t in range(T) if pc[t] < 0 and not (
+            who[t] in RECEIVING and pc[t] > -HANDOVER_TOL))),
         "time_to_collision_min_s": stat(ttc, np.min),
         "sterile_clearance_min_m": stat(sterile, np.min),
         "sterile_violation_steps": int(np.sum(sterile < 0)),

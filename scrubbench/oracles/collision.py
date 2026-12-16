@@ -50,7 +50,8 @@ class World:
     GOWN = 0.025      # people wear loose gowns: keep this much further from their bodies (not hands)
 
     def add_capsule(self, name, a, b, r):
-        if name.startswith("person:") and not name.endswith(":hand"):
+        # gown margin on the body (legs, torso, head); arm segments are given with their sleeve radius already
+        if name.startswith("person:") and not name.endswith(":hand") and not name.endswith(("upper_arm", "forearm")):
             r = r + self.GOWN
         self.capsules[name] = (np.asarray(a, float), np.asarray(b, float), float(r))
 
