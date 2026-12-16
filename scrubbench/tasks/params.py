@@ -34,9 +34,10 @@ def sample_params(task, rng, layout):
         p["instrument"], p["distractor"] = a, b
         fmt = {"instrument": pretty(a), "distractor": pretty(b)}
     o = task.oracle
-    if o in ("take_back",):
+    if o in ("take_back", "take_back_sharps"):             # the surgeon starts holding it out
         p["in_hand"] = [p["instrument"]]
-        p["return_set"] = [p["instrument"]]
+        if o == "take_back":
+            p["return_set"] = [p["instrument"]]
     if o == "reconcile":
         k = int(rng.integers(r.get("n_misplaced", [1, 2])[0], r.get("n_misplaced", [1, 2])[1] + 1))
         p["return_set"] = [str(x) for x in rng.choice(pool, size=k, replace=False)]

@@ -1,6 +1,6 @@
 tasks:
   - id: X-01
-    name: wholebody_tray_carry
+    name: wholebody_device_delivery
     track: D
     level: L2
     scene: theatre_g1
@@ -8,86 +8,53 @@ tasks:
     status: ready
     oracle: tray_fetch
     receiver: nurse
-    summary: G1 walks to the back table, lifts the instrument tray with both hands and sets it down on the instrument side table.
+    route: {pick: back_table, via: [aisle], drop: tray_table}
+    summary: G1 carries a portable ultrasound unit from the back table to the side table beside the surgeon.
     description: >-
-      A Unitree G1 stands in the operating theatre near the scrub area. A steel instrument tray with wrapped
-      instrument packs rests on the back table. The robot walks to the back table, faces it, lowers both arms to the
-      tray handles and lifts the tray level, carries it along the aisle while keeping clear of the sterile field
-      around the operating table, turns to the instrument side table, sets the tray down level and steps back.
-      It is done when the tray rests flat on the side table within 15 cm of its centre and the hands have let go.
+      The surgeon asks for the point-of-care ultrasound. A Unitree G1 stands near the scrub area; the portable
+      ultrasound unit (3.5 kg, carry handle on each side) waits on the back table. The robot walks to the back
+      table, faces it, closes both hands on the side handles and lifts the unit level, carries it along the aisle
+      keeping clear of the sterile field, turns to the side table next to the surgeon, sets it down level and steps
+      back. It is done when the unit rests flat on the side table within 15 cm of its centre and the hands have let
+      go.
     embodiments: [g1]
     robots:
-      g1: {status: ready, notes: kinematic base with scripted gait; arms use named poses}
+      g1: {status: ready, notes: kinematic base with scripted gait; arms by IK to the handles}
       g1_revo2: {status: planned, needs: [Revo2 hand asset, balance policy]}
     instruction_templates:
-      - "bring the instrument tray to the side table"
-      - "carry the tray from the back table to the instrument table"
-      - "fetch the instrument tray for the scrub nurse"
+      - "bring the ultrasound machine to the surgeon"
+      - "carry the portable ultrasound to the side table"
+      - "the doctor needs the ultrasound unit"
     success:
       tray_on_target_mm: 150
       tray_tilt_deg_max: 10
     limits: {max_steps: 1600, control_hz: 20}
-    source: WardZero G1 29-DoF; i4h locomanip_tray_pick_and_place
+    source: "WardZero G1; circulating staff duty - bringing equipment to the surgeon"
 
   - id: X-02
-    name: wholebody_tray_handover
+    name: wholebody_device_handover
     track: D
     level: L2
     scene: theatre_g1
     layout: theatre_g1
-    status: ready
+    status: planned
     oracle: tray_handover
     receiver: nurse
-    route: {pick: back_table, via: [aisle], handover_to: scrub_nurse, handover_wp: nurse}
-    summary: G1 fetches the instrument tray from the back table and hands it to the scrub nurse.
+    route: {pick: back_table, via: [aisle], handover_to: anaesthetist, handover_wp: anaesthetist}
+    summary: G1 brings the portable ultrasound unit to the anaesthetist and hands it over.
     description: >-
-      The scrub nurse, gowned and gloved, waits beside the instrument side table for the next set. The G1 walks to
-      the back table, lifts the instrument tray by its handles, carries it level along the aisle and stops in front
-      of the nurse holding the tray out at waist height. The nurse reaches out with both hands under the near rim and
-      takes the weight; only then does the robot open its arms and step back. It is done when the nurse holds the
-      tray level in both hands and the robot has let go.
+      The anaesthetist asks for the ultrasound for a nerve block. The G1 fetches the unit from the back table,
+      walks round the foot of the operating table to the anaesthetist and holds it out at waist height; the
+      anaesthetist takes it in both hands and only then does the robot let go and step back.
     embodiments: [g1]
-    robots:
-      g1: {status: ready, notes: kinematic base with scripted gait; the nurse is a real skinned person with two-arm IK}
-      g1_revo2: {status: planned, needs: [Revo2 hand asset, balance policy]}
+    needs: [walking route round the operating table, anaesthetist turning to face the robot]
     instruction_templates:
-      - "give the tray to the scrub nurse"
-      - "bring the instrument tray to the {destination}"
-      - "hand the instrument tray over to the scrub nurse"
+      - "give the ultrasound to the anaesthetist"
     success:
-      tray_in_hands_mm: 60           # each palm within 6 cm of its grip point on the rim
+      tray_in_hands_mm: 60
       tray_tilt_deg_max: 10
-    limits: {max_steps: 1600, control_hz: 20}
-    source: "WardZero G1; scrub nurse duty - receiving the instrument set"
-
-  - id: X-05
-    name: wholebody_tray_clear
-    track: D
-    level: L2
-    scene: theatre_g1
-    layout: theatre_g1
-    status: ready
-    oracle: tray_clear
-    receiver: nurse
-    route: {start: start, pick: tray_table, via: [aisle], drop: back_table}
-    summary: After the case, G1 clears the used instrument tray from the side table back to the back table.
-    description: >-
-      Closing the case: the used instrument tray sits on the instrument side table next to the operating table.
-      The G1 walks to the side table, lifts the tray level by both handles, turns away from the sterile field and
-      carries it along the aisle to the back table, where it sets it down for the count and decontamination, then
-      steps back. It is done when the tray rests flat on the back table within 15 cm of its centre.
-    embodiments: [g1]
-    robots:
-      g1: {status: ready, notes: kinematic base with scripted gait; arms use named poses}
-    instruction_templates:
-      - "clear the used tray to the back table"
-      - "take the instrument tray back to the {destination}"
-      - "move the used instruments off the side table"
-    success:
-      tray_on_target_mm: 150
-      tray_tilt_deg_max: 10
-    limits: {max_steps: 1600, control_hz: 20}
-    source: "scrub nurse duty - clearing instruments after the case"
+    limits: {max_steps: 1800, control_hz: 20}
+    source: "anaesthesia - ultrasound-guided regional block"
 
   - id: X-03
     name: door_while_carrying

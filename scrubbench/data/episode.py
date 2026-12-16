@@ -99,6 +99,15 @@ class EpisodeRecorder:
             "metrics": metrics, "events": events, "versions": versions,
             "wall_time_s": round(time.time() - self.t0, 2), "subtask_segments": segs, **self.extra,
         }
+        try:                                   # dense per-step telemetry + episode summary (never blocks a save)
+            from scrubbench.metrics import telemetry
+
+            per_step, summary = telemetry.compute({k: np.stack(v) for k, v in self.cols.items()}, meta)
+            summary["train_quality_ok"] = telemetry.quality_filter(summary)
+            np.savez_compressed(self.tmp / "telemetry.npz", **per_step)
+            meta["telemetry"] = summary
+        except Exception as exc:               # noqa: BLE001
+            meta["telemetry_error"] = repr(exc)
         (self.tmp / "meta.json").write_text(json.dumps(meta, indent=1, default=_json))
         os.replace(self.tmp, self.dir)
         return self.dir

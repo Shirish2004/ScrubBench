@@ -88,8 +88,13 @@ def _concat_videos(paths, out):
     lst.unlink()
 
 
+TELEMETRY_COLS = ("subtask_progress", "steps_to_go_norm", "pos_error_mm", "handle_axis_error_deg", "tip_exposure_deg",
+                  "grasp_slip_mm", "finger_closure_ratio", "ee_speed", "ee_jerk", "action_tracking_error_mm",
+                  "person_clearance_m", "time_to_collision_s", "sterile_clearance_m", "premature_release")
+
+
 def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cameras=None, privileged=False,
-           only_success=True, overwrite=False):
+           only_success=True, overwrite=False, telemetry_cols=TELEMETRY_COLS):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -140,6 +145,19 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
                     v = d[k].reshape(n, -1).astype(np.float32)
                     feats.setdefault(k, []).append(v)
                     st[k] = _stats(v)
+        if telemetry_cols:                    # dense per-step telemetry (reward shaping, filtering, curricula)
+            tf = ep / "telemetry.npz"
+            if tf.exists():
+                tel = dict(np.load(tf))
+            else:
+                from scrubbench.metrics import telemetry
+
+                tel, summ = telemetry.compute(dict(d), meta)
+                meta["telemetry"] = {**summ, "train_quality_ok": telemetry.quality_filter(summ)}
+            for k in telemetry_cols:
+                v = np.asarray(tel.get(k, np.full(n, np.nan)), np.float32)[:n]
+                feats.setdefault(f"telemetry.{k}", []).append(v)
+                st[f"telemetry.{k}"] = _stats(v)
         for c in cams:
             video_parts[c].append(ep / f"{c}.mp4")
             st[f"observation.images.{c}"] = _image_stats(ep / f"{c}.mp4")
@@ -154,7 +172,8 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
                         "scrubbench/task_description": meta.get("task_description", ""),
                         "scrubbench/plan": "\n".join(meta.get("plan", [])),
                         "scrubbench/scene_description": meta.get("scene_description", ""),
-                        "scrubbench/subtask_segments": json.dumps(meta.get("subtask_segments", []))})
+                        "scrubbench/subtask_segments": json.dumps(meta.get("subtask_segments", [])),
+                        "scrubbench/telemetry": json.dumps(meta.get("telemetry", {}), default=float)})
         cursor += n
 
     data_dir = out / "data" / "chunk-000"
@@ -205,6 +224,9 @@ def export(raw_root, out, repo_id, tasks=None, modes=("scripted", "teleop"), cam
     for k, dt in AUX_KEYS.items():
         if k in feats:
             features[k] = {"dtype": dt, "shape": [1], "names": None}
+    for k in feats:
+        if k.startswith("telemetry."):
+            features[k] = {"dtype": "float32", "shape": [1], "names": None}
     if privileged:
         for k, v in feats.items():
             if k.startswith(PRIVILEGED_PREFIX):

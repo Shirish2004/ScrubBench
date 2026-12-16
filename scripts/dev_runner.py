@@ -19,7 +19,7 @@ from scrubbench.log import log
 
 RELOAD = ["scrubbench.utils.se3", "scrubbench.embodiments.kinematics", "scrubbench.embodiments.spec",
           "scrubbench.embodiments.piper", "scrubbench.scenes.catalogue", "scrubbench.scenes.layout", "scrubbench.scenes.props",
-          "scrubbench.humans.character", "scrubbench.humans.attire", "scrubbench.scenes.stage_builder", "scrubbench.sim.annotations", "scrubbench.sim.randomize",
+          "scrubbench.humans.character", "scrubbench.humans.attire", "scrubbench.scenes.stage_builder", "scrubbench.sim.annotations", "scrubbench.sim.randomize", "scrubbench.embodiments.g1_arms", "scrubbench.metrics.telemetry",
           "scrubbench.data.language", "scrubbench.data.episode",
           "scrubbench.sim.world", "scrubbench.oracles.grasps", "scrubbench.oracles.collision", "scrubbench.oracles.motion", "scrubbench.humans.receiver",
           "scrubbench.tasks.params", "scrubbench.tasks.predicates", "scrubbench.core.schema", "scrubbench.core.registry",

@@ -82,7 +82,8 @@ equipment:
   back_table: {builder: side_table, pos: [25.80, -15.55, 0.0], yaw: 0.0, params: {top: [0.60, 0.45], height: 0.85}}
   tray_table: {builder: side_table, pos: [24.95, -18.30, 0.0], yaw: 1.5708, params: {top: [0.60, 0.45], height: 0.85}}
 carry_objects:
-  instrument_tray: {builder: instrument_tray, pos: [25.80, -15.55, 0.85], yaw: 0.0, params: {size: [0.40, 0.28], mass: 1.2}}
+  ultrasound_unit: {builder: portable_device, pos: [25.80, -15.55, 0.85], yaw: 0.0, params: {size: [0.36, 0.24, 0.15], handle_z: 0.065, mass: 3.5}}
+  # instrument_tray: {builder: instrument_tray, pos: [25.80, -15.55, 0.85], yaw: 0.0, params: {size: [0.40, 0.28], mass: 1.2}}
 waypoints:                           # x, y, heading (rad): where the robot stands for each step
   start: [26.40, -17.20, 3.1416]
   back_table: [25.80, -16.12, 1.5708]

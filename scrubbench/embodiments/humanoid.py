@@ -87,11 +87,19 @@ class KinematicBase:
                 self.backing = None
             else:
                 v = -min(0.2, d * 1.5, abs(self.v) + 0.4 * dt)
-        elif self.goal is not None and not self.arrived():
+        elif self.goal is not None and not self.arrived(tol=0.012, tol_yaw=0.02):
             gx, gy, gh = self.goal
             dx, dy = gx - self.x, gy - self.y
             d = math.hypot(dx, dy)
-            if d >= 0.05:
+            if d < 0.08 and d >= 0.012:
+                # final creep: step straight in/out along the heading and turn to the goal heading together
+                along = dx * math.cos(self.yaw) + dy * math.sin(self.yaw)
+                v = float(np.clip(along * 1.5, -0.08, 0.08))
+                if gh is not None:
+                    w = np.clip(wrap(gh - self.yaw) * 2.0, -self.wmax, self.wmax)
+                if abs(along) < 0.006 and d >= 0.012:     # sideways error only: accept it (no side-stepping gait)
+                    self.goal = (self.x, self.y, gh)
+            elif d >= 0.08:
                 want = math.atan2(dy, dx)
                 err = wrap(want - self.yaw)
                 if abs(err) > 0.15:          # turn in place first

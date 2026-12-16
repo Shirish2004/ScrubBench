@@ -36,6 +36,11 @@ class HumanoidEnv:
         self.w, self.task, self.hz = world, task, hz
         self.lay = world.layout.cfg
         self.route = {**DEFAULT_ROUTE, **(task.route or {})}
+        # a fresh base controller from the (possibly reloaded) module: the world outlives code reloads
+        from scrubbench.embodiments.humanoid import KinematicBase
+
+        old = world.base
+        world.base = KinematicBase(world.emb, world.joint_names, old.x, old.y, old.yaw, hz=old.hz)
         self.subtask, self.t, self.events = 0, 0, []
         lim = task.limits
         self.max_steps = int(lim.get("max_steps", 1600) if isinstance(lim, dict) else getattr(lim, "max_steps", 1600))
@@ -75,7 +80,8 @@ class HumanoidEnv:
         return self.observe()
 
     # ---- geometry -----------------------------------------------------------------------------
-    TRAY_AHEAD = 0.30        # tray centre ahead of the pelvis when held (forearms forward, G1 zero-pose height)
+    TRAY_AHEAD = 0.30        # tray centre ahead of the base point when held
+    CARRY_AHEAD = 0.32       # while walking: upright, forearms forward
     EDGE_IN = 0.16           # tray centre this far in from the table edge (half the tray depth + 2 cm)
 
     def _edge_dist(self, table, heading):
@@ -128,6 +134,20 @@ class HumanoidEnv:
         b.set_joint_pose(name, joints, seconds)
         return True
 
+    def _pelvis_T(self):
+        """The simulated pelvis frame, yaw only (the IK chains start at the pelvis; the walking base's (x, y)
+        is not the pelvis)."""
+        from scrubbench.utils.se3 import quat_wxyz_to_mat
+
+        p, q = self.w.robot.get_world_poses()
+        p = np.asarray(p.numpy()[0], float)
+        R = quat_wxyz_to_mat(np.asarray(q.numpy()[0], float))
+        return self._arms().pelvis_T(p[0], p[1], p[2], math.atan2(R[1, 0], R[0, 0]))
+
+    def _handle_height(self):
+        o = self.lay["carry_objects"][self.tray]
+        return o["params"].get("handle_z", 0.030) + 0.004 if o.get("builder") == "portable_device" else 0.034
+
     def _tray_handle_lateral(self):
         o = self.lay["carry_objects"][self.tray]["params"]
         lx = o.get("size", [0.40, 0.28])[0]
@@ -160,7 +180,7 @@ class HumanoidEnv:
                 yield
 
         lat = self._tray_handle_lateral()
-        tab_h = 0.034                       # handle tabs above the tray bottom
+        tab_h = self._handle_height()       # handle grip above the object's bottom
         self.subtask = 10
         yield from walk(r["pick"])
         heading = wp[r["pick"]][2]
@@ -176,6 +196,8 @@ class HumanoidEnv:
         self._hands_to(grip, lat, "grip", 0.5)
         yield from settle()
         yield from wait(4)
+        self.grip_error_mm = self._grip_error(lat)
+        self.events.append({"t": self.t, "event": "grip", "palm_to_handle_mm": self.grip_error_mm})
         self.w.attach(self.tray)
         self.events.append({"t": self.t, "event": "tray_lifted"})
         self._hands_to(grip + [0, 0, 0.08], lat, "lift", 0.8)
@@ -183,7 +205,7 @@ class HumanoidEnv:
         self.subtask = 12
         yield from back(0.25)
         carry_h = b.height + 0.16
-        self._hands_to(self._ahead(self.TRAY_AHEAD, carry_h + tab_h * 0), lat, "carry_ik", 0.8)
+        self._hands_to(self._ahead(self.CARRY_AHEAD, carry_h), lat, "carry_ik", 0.8)
         yield from settle()
         for v in r.get("via", []):
             yield from walk(v)
@@ -212,6 +234,18 @@ class HumanoidEnv:
         yield from back(0.35)
         b.set_pose("stand", 1.0)
         yield from settle()
+
+    def _grip_error(self, lat):
+        """Distance (mm) from each simulated palm centre to the middle of its handle tab: is the tray really
+        in the hands?"""
+        T = self.w.object_T(self.tray)
+        out = {}
+        for link in self.w.carry_links:
+            side = "left" if link.startswith("left") else "right"
+            palm = (self.w.link_T(link) @ np.array([0.10, 0.0, 0.0, 1.0]))[:3]
+            tabs = [(T @ np.array([sg * (lat - 0.008), 0.0, self._handle_height(), 1.0]))[:3] for sg in (1.0, -1.0)]
+            out[side] = round(1000 * min(float(np.linalg.norm(palm - t)) for t in tabs), 1)
+        return out
 
     def _ahead(self, d, z):
         b = self.w.base
@@ -255,7 +289,7 @@ class HumanoidEnv:
             yield
         # the robot lets go only now: hands open sideways off the tabs, then up and back
         b = self.w.base
-        c = T[:3, 3] + [0, 0, 0.046]
+        c = T[:3, 3] + [0, 0, self._handle_height() + 0.012]
         self._hands_to(c, lat + 0.07, "let_go", 0.6)
         while not b.settled():
             yield
@@ -277,6 +311,8 @@ class HumanoidEnv:
         succ = self.task.success
         tilt = math.degrees(math.acos(np.clip(T[2, 2], -1, 1)))
         lifted = any(e["event"] == "tray_lifted" for e in self.events)
+        grip = getattr(self, "grip_error_mm", None) or {}
+        grip_ok = bool(grip) and max(grip.values()) < self.task.success.get("palm_to_handle_mm", 45)
         if self.handover_to:
             pts, _ = self._grip_points()            # where each hand should be on the rim
             d = max(float(np.linalg.norm(self.w.human_palm(self.handover_to, sd) - p)) for sd, p in pts.items())
@@ -285,13 +321,15 @@ class HumanoidEnv:
                       "tray_in_hands": d * 1000 < succ.get("tray_in_hands_mm", 60),
                       "tray_level": tilt < succ.get("tray_tilt_deg_max", 10),
                       "released": self.tray not in self.w.attached, "lifted": lifted}
-            return all(checks.values()), {"checks": checks, "palm_to_grip_m": d, "tray_tilt_deg": tilt}
+            return all(checks.values()), {"checks": checks, "palm_to_grip_m": d, "tray_tilt_deg": tilt,
+                                          "robot_palm_to_handle_mm": grip}
         goal, top = self._table(self.route["drop"])
         d = float(np.linalg.norm(T[:2, 3] - goal))
         checks = {"tray_on_target_table": d * 1000 < succ.get("tray_on_target_mm", 150) and abs(T[2, 3] - top) < 0.05,
                   "tray_level": tilt < succ.get("tray_tilt_deg_max", 10),
                   "released": self.tray not in self.w.attached, "lifted": lifted}
-        return all(checks.values()), {"checks": checks, "tray_xy_error_m": d, "tray_tilt_deg": tilt}
+        return all(checks.values()), {"checks": checks, "tray_xy_error_m": d, "tray_tilt_deg": tilt,
+                                      "robot_palm_to_handle_mm": grip}
 
 
 def run_episode(env, seed, record=True, realtime=False, cameras=(), versions=None, i=0, n=1):

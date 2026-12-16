@@ -21,15 +21,16 @@ WAIST = ("waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint")
 
 
 class G1Arms:
-    def __init__(self, urdf=URDF):
+    def __init__(self, urdf=URDF, waist_pitch=(0.0, 0.0)):
         if not Path(urdf).exists():
             raise FileNotFoundError(f"G1 URDF not found: {urdf} (git submodule third_party/xr_teleoperate)")
         self.chains = {}
         for side in ("left", "right"):
             c = SerialChain.from_urdf(str(urdf), "pelvis", f"{side}_wrist_yaw_link", tcp=PALM)
             for i, n in enumerate(c.names):
-                if n in WAIST:
-                    c.lower[i] = c.upper[i] = 0.0
+                if n in WAIST:                  # yaw/roll locked; pitch: lean forward from the hips to reach
+                    c.lower[i], c.upper[i] = waist_pitch if n == "waist_pitch_joint" else (0.0, 0.0)
+            self.waist_range = tuple(waist_pitch)
             self.chains[side] = c
         self.q = {s: np.zeros(c.n) for s, c in self.chains.items()}
 
@@ -51,10 +52,21 @@ class G1Arms:
         z = np.cross(x, left)
         return np.stack([x, left, z], axis=1)
 
-    def solve(self, side, palm_world, R_world, pelvis_T, q0=None):
+    def solve(self, side, palm_world, R_world, pelvis_T, q0=None, waist=None):
         """Joint angles (dict name -> rad) putting the ``side`` palm at ``palm_world`` with orientation
-        ``R_world``; None if out of reach. Starts from the last solution for continuity."""
+        ``R_world``; None if out of reach. Starts from the last solution for continuity. ``waist`` fixes the
+        waist pitch (so the second arm uses the lean the first one chose)."""
         c = self.chains[side]
+        wi = c.names.index("waist_pitch_joint")
+        lo, hi = c.lower[wi], c.upper[wi]
+        if waist is not None:
+            c.lower[wi] = c.upper[wi] = float(waist)
+        try:
+            return self._solve(c, side, palm_world, R_world, pelvis_T, q0)
+        finally:
+            c.lower[wi], c.upper[wi] = lo, hi
+
+    def _solve(self, c, side, palm_world, R_world, pelvis_T, q0):
         T = np.eye(4)
         T[:3, :3], T[:3, 3] = R_world, palm_world
         goal = np.linalg.inv(pelvis_T) @ T
@@ -70,7 +82,7 @@ class G1Arms:
         if err > 0.02:
             return None
         self.q[side] = q
-        return {n: float(v) for n, v in zip(c.names, q) if n not in WAIST}
+        return {n: float(v) for n, v in zip(c.names, q) if n not in WAIST or n == "waist_pitch_joint"}
 
     def palm(self, side, joints, pelvis_T):
         c = self.chains[side]

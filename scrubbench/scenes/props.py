@@ -116,6 +116,26 @@ def build_instrument_tray(stage, path, mats, size=(0.40, 0.28), wall=0.03, thick
     return {"size_xyz_m": [lx + 2 * handle, ly, wall + thickness], "mass_kg": mass, "handle_offset": lx / 2 + handle / 2}
 
 
+def build_portable_device(stage, path, mats, size=(0.36, 0.24, 0.15), handle=0.035, handle_z=0.065, mass=3.5,
+                          friction=(0.9, 0.8)):
+    """Portable medical unit (laptop-style point-of-care ultrasound / monitor in its carry case): a housing with a
+    dark screen panel and keypad on top and a carry handle on each short side (+-X), at ``handle_z`` above the
+    bottom. Origin at the bottom centre. Same handle convention as the instrument tray."""
+    UsdGeom.Xform.Define(stage, path)
+    lx, ly, lz = size
+    _cube(stage, f"{path}/housing", (lx, ly, lz), 0.0, mats["equipment"])
+    _cube(stage, f"{path}/bumper", (lx + 0.01, ly + 0.01, 0.02), 0.0, mats["screen"])
+    _cube(stage, f"{path}/screen", (lx * 0.55, ly * 0.70, 0.004), lz, mats["screen"], collide=False, xy=(-lx * 0.15, 0))
+    _cube(stage, f"{path}/keypad", (lx * 0.22, ly * 0.60, 0.004), lz, mats["keypad"], collide=False, xy=(lx * 0.30, 0))
+    for name, sg in (("handle_e", 1.0), ("handle_w", -1.0)):
+        _cube(stage, f"{path}/{name}", (handle, 0.12, 0.012), handle_z, mats["screen"], xy=(sg * (lx / 2 + handle / 2), 0))
+        for k, y in enumerate((-0.055, 0.055)):     # posts joining the grip bar to the housing
+            _cube(stage, f"{path}/{name}_post{k}", (handle, 0.01, 0.03), handle_z - 0.009, mats["screen"],
+                  xy=(sg * (lx / 2 + handle / 2), y))
+    _rigid(stage, path, mass, friction)
+    return {"size_xyz_m": [lx + 2 * handle, ly, lz], "mass_kg": mass, "handle_offset": lx / 2 + handle / 2}
+
+
 def build_side_table(stage, path, mats, top=(0.60, 0.45), height=0.85, leg=0.03):
     """Static stainless side table: top plate and four legs. Origin on the floor below the centre."""
     UsdGeom.Xform.Define(stage, path)
@@ -128,12 +148,13 @@ def build_side_table(stage, path, mats, top=(0.60, 0.45), height=0.85, leg=0.03)
 
 
 BUILDERS = {"syringe": build_syringe, "holder": build_holder, "box_equipment": build_box_equipment,
-            "instrument_tray": build_instrument_tray, "side_table": build_side_table}
+            "instrument_tray": build_instrument_tray, "side_table": build_side_table,
+            "portable_device": build_portable_device}
 
 COLOURS = {"syringe_barrel": ((0.92, 0.95, 0.97), 0.0, 0.15), "syringe_plunger": ((0.95, 0.95, 0.95), 0.0, 0.5),
            "syringe_cap": ((0.95, 0.55, 0.1), 0.0, 0.5), "syringe_mark": ((0.05, 0.05, 0.05), 0.0, 0.6),
            "equipment": ((0.82, 0.84, 0.86), 0.2, 0.5), "screen": ((0.02, 0.05, 0.08), 0.0, 0.2),
-           "drape": ((0.15, 0.4, 0.55), 0.0, 0.9)}
+           "drape": ((0.15, 0.4, 0.55), 0.0, 0.9), "keypad": ((0.25, 0.45, 0.70), 0.1, 0.4)}
 
 
 def materials(stage, make):
